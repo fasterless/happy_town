@@ -1,8 +1,8 @@
 // 小地图 / 全图预览
 //
-// 把 32×32 的小镇缩略成一张俯视概览：地面按类型上色、建筑与地标标出来、
-// 玩家和邻居用亮点表示。同一个 drawOverview 既画角落的小地图，也画放大预览，
-// 只是格子大小（tile）和是否显示地标名称不同。
+// 把 40×40 的小镇缩略成一张俯视概览：地面按类型上色、建筑与地标标出来、
+// 玩家和邻居用亮点表示。分成两层：drawTerrain 画静态地形（可缓存成
+// 离屏画布），drawMarkers 画随时间动的可视框、邻居点与玩家点。
 
 import { MAP_SIZE, getGround, BUILDINGS, SPOTS } from './map.js';
 
@@ -24,20 +24,17 @@ const TERRAIN = {
 };
 
 /**
- * 画一张地图概览。
+ * 画概览里的静态地形：地面色块、建筑与地标点（含地标名）。
+ * 这一层不随时间变化，可以被缓存成离屏画布反复贴图。
  * @param {CanvasRenderingContext2D} ctx
  * @param {object} o
  * @param {number} o.tile 每格像素
  * @param {number} [o.ox] 左上角 x 偏移（放大预览平移用）
  * @param {number} [o.oy] 左上角 y 偏移
- * @param {{rx?:number,ry?:number,tx:number,ty:number}} o.player
- * @param {Array} [o.npcs]
  * @param {boolean} [o.showLabels] 放大预览时标出地标名称
- * @param {{x:number,y:number,w:number,h:number}} [o.viewport] 当前可视范围（格）
- * @param {number} [o.now] 时间，用于玩家点闪烁
  */
-export function drawOverview(ctx, o) {
-  const { tile, ox = 0, oy = 0, player, npcs = [], showLabels = false, viewport = null, now = 0 } = o;
+export function drawTerrain(ctx, o) {
+  const { tile, ox = 0, oy = 0, showLabels = false } = o;
   const cell = Math.ceil(tile) + 1;
   const at = (t) => Math.round(t * tile);
 
@@ -53,17 +50,6 @@ export function drawOverview(ctx, o) {
     ctx.fillRect(ox + at(b.tx), oy + at(b.ty), Math.ceil(b.w * tile), Math.ceil(b.h * tile));
     ctx.fillStyle = 'rgba(30, 24, 20, 0.35)';
     ctx.fillRect(ox + at(b.tx), oy + at(b.ty), Math.ceil(b.w * tile), 1);
-  }
-
-  if (viewport) {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(
-      ox + at(viewport.x) + 0.5,
-      oy + at(viewport.y) + 0.5,
-      Math.max(2, viewport.w * tile),
-      Math.max(2, viewport.h * tile),
-    );
   }
 
   const dot = Math.max(2, Math.round(tile * 0.7));
@@ -89,7 +75,36 @@ export function drawOverview(ctx, o) {
       ctx.fillText(label, x, y - dot - 4);
     }
   }
+}
 
+/**
+ * 画概览里的动态标记：可视范围框、邻居点与玩家点（带闪烁）。
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {object} o
+ * @param {number} o.tile 每格像素
+ * @param {number} [o.ox] 左上角 x 偏移
+ * @param {number} [o.oy] 左上角 y 偏移
+ * @param {{rx?:number,ry?:number,tx:number,ty:number}} o.player
+ * @param {Array} [o.npcs]
+ * @param {{x:number,y:number,w:number,h:number}} [o.viewport] 当前可视范围（格）
+ * @param {number} [o.now] 时间，用于玩家点闪烁
+ */
+export function drawMarkers(ctx, o) {
+  const { tile, ox = 0, oy = 0, player, npcs = [], viewport = null, now = 0 } = o;
+  const at = (t) => Math.round(t * tile);
+
+  if (viewport) {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(
+      ox + at(viewport.x) + 0.5,
+      oy + at(viewport.y) + 0.5,
+      Math.max(2, viewport.w * tile),
+      Math.max(2, viewport.h * tile),
+    );
+  }
+
+  const dot = Math.max(2, Math.round(tile * 0.7));
   for (const npc of npcs) {
     const nx = ox + at((npc.rx ?? npc.tx)) + tile / 2;
     const ny = oy + at((npc.ry ?? npc.ty)) + tile / 2;

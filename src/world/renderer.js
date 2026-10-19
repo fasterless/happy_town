@@ -921,6 +921,32 @@ function drawTidepool(ctx, cx, cy, ready, now) {
   ctx.fillRect(x + 11, y - 18, 2, 2);
 }
 
+// 静态地面烘焙：整张地图的地面画进一张离屏画布，每帧只需一次贴图，
+// 省掉上千个逐格 fillRect / drawImage。季节换草色会重烘一次，
+// 图集从「未就绪」变「就绪」也会重烘（两种画法不同）。
+// 水面（含温泉水）有波纹动画，不能烘焙，每帧只重画看得见的那些格。
+let groundCache = null;
+
+function ensureGroundCanvas(seasonId) {
+  const key = `${seasonId}:${atlasReady() ? 'atlas' : 'proc'}`;
+  if (groundCache && groundCache.key === key) return groundCache.canvas;
+  const canvas = document.createElement('canvas');
+  canvas.width = MAP_SIZE * TILE_W;
+  canvas.height = MAP_SIZE * TILE_H;
+  const gctx = canvas.getContext('2d');
+  gctx.imageSmoothingEnabled = false;
+  const grass = SEASON_GRASS[seasonId] || COLORS.grass;
+  for (let ty = 0; ty < MAP_SIZE; ty += 1) {
+    for (let tx = 0; tx < MAP_SIZE; tx += 1) {
+      const ground = getGround(tx, ty);
+      if (ground === 'water' || ground === 'springWater') continue;
+      drawTile(gctx, ground, tx * TILE_W, ty * TILE_H, tx, ty, grass, 0);
+    }
+  }
+  groundCache = { canvas, key };
+  return canvas;
+}
+
 /** 画一整帧。 */
 export function renderFrame(ctx, view) {
   const { width, height, player, npcs, world, seasonId, now, weather } = view;
@@ -938,11 +964,15 @@ export function renderFrame(ctx, view) {
   const minY = Math.max(0, Math.floor(-cameraY / TILE_H) - 1);
   const maxY = Math.min(MAP_SIZE - 1, Math.ceil((height - cameraY) / TILE_H) + 1);
 
+  // 静态地面整张贴上去；带波纹动画的水面只重画看得见的格子。
+  ctx.drawImage(ensureGroundCanvas(seasonId), cameraX, cameraY);
   for (let ty = minY; ty <= maxY; ty += 1) {
     for (let tx = minX; tx <= maxX; tx += 1) {
+      const ground = getGround(tx, ty);
+      if (ground !== 'water' && ground !== 'springWater') continue;
       const x = Math.round(tx * TILE_W + cameraX);
       const y = Math.round(ty * TILE_H + cameraY);
-      drawTile(ctx, getGround(tx, ty), x, y, tx, ty, grass, now);
+      drawTile(ctx, ground, x, y, tx, ty, grass, now);
     }
   }
 

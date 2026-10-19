@@ -12,7 +12,7 @@ import { screenToTile, TILE_W, TILE_H } from './iso.js';
 import { isBlocked, isAdjacent, SPOTS, FARM_PLOTS, GREENHOUSE_PLOTS, ORCHARD_TREES, RANCH_ANIMALS, APIARY_HIVES, SHORE_TIDEPOOLS, SPAWN, MAP_SIZE } from './map.js';
 import { findPath } from './pathfind.js';
 import { renderFrame } from './renderer.js';
-import { drawOverview } from './minimap.js';
+import { drawTerrain, drawMarkers } from './minimap.js';
 import { createInput } from './input.js';
 import { startLoop } from './loop.js';
 import { playTone } from './audio.js';
@@ -214,11 +214,31 @@ function scaleCanvas(cvs, context, cssSize) {
   context.imageSmoothingEnabled = false;
 }
 
+// 概览的静态地形层（地面/建筑/地标）画进离屏画布缓存起来，
+// 每帧只需贴一次图再画动态点，省掉每帧 1600+ 个色块。
+// key 变化（尺寸 / 缩放档位）时重画一次。
+function buildTerrainCache(sourceCtx, draw) {
+  const off = document.createElement('canvas');
+  off.width = sourceCtx.canvas.width;
+  off.height = sourceCtx.canvas.height;
+  const octx = off.getContext('2d');
+  octx.setTransform(sourceCtx.getTransform());
+  octx.imageSmoothingEnabled = false;
+  draw(octx);
+  return off;
+}
+
+let miniTerrain = null; // { canvas } 小地图地形缓存（画布尺寸变了就重建）
+
 function renderMinimap() {
   const css = miniCanvas.clientWidth || 128;
   if (miniCanvas._css !== css) {
     miniCanvas._css = css;
     scaleCanvas(miniCanvas, miniCtx, css);
+    miniTerrain = null;
+  }
+  if (!miniTerrain) {
+    miniTerrain = { canvas: buildTerrainCache(miniCtx, (octx) => drawTerrain(octx, { tile: css / MAP_SIZE })) };
   }
   const tile = css / MAP_SIZE;
   const vw = window.innerWidth / TILE_W;
@@ -230,7 +250,8 @@ function renderMinimap() {
     h: vh,
   };
   miniCtx.clearRect(0, 0, css, css);
-  drawOverview(miniCtx, {
+  miniCtx.drawImage(miniTerrain.canvas, 0, 0, css, css);
+  drawMarkers(miniCtx, {
     tile,
     player: { rx: state.render.x, ry: state.render.y },
     npcs: state.npcs,
@@ -250,16 +271,25 @@ function clampPan() {
   }
 }
 
+let bigTerrain = null; // { tile, canvas } 全图预览地形缓存（缩放档位变了就重建）
+
 function renderBigMap() {
   bigCtx.clearRect(0, 0, bigView, bigView);
   clampPan();
-  drawOverview(bigCtx, {
+  if (!bigTerrain || bigTerrain.tile !== bigTile) {
+    bigTerrain = {
+      tile: bigTile,
+      canvas: buildTerrainCache(bigCtx, (octx) => drawTerrain(octx, { tile: bigTile, showLabels: bigTile >= 11 })),
+    };
+  }
+  const content = MAP_SIZE * bigTile;
+  bigCtx.drawImage(bigTerrain.canvas, bigPan.x, bigPan.y, content, content);
+  drawMarkers(bigCtx, {
     tile: bigTile,
     ox: bigPan.x,
     oy: bigPan.y,
     player: { rx: state.render.x, ry: state.render.y },
     npcs: state.npcs,
-    showLabels: bigTile >= 11,
     now: state.clock,
   });
 }
@@ -272,6 +302,7 @@ function openMap() {
   bigCanvas.style.width = `${bigView}px`;
   bigCanvas.style.height = `${bigView}px`;
   scaleCanvas(bigCanvas, bigCtx, bigView);
+  bigTerrain = null; // 画布尺寸变了，地形缓存重建
   bigPan.x = 0;
   bigPan.y = 0;
   mapOverlay.hidden = false;
