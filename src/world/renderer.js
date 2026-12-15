@@ -19,6 +19,7 @@ const COLORS = {
   farm: ['#8a5c40', '#996749', '#7c5039'],
   greenhouse: ['#cfe8d1', '#dcf0db', '#c2ddc7'],
   pasture: ['#93c96a', '#9fd473', '#88bf60'],
+  orchard: ['#a9c873', '#b4d17d', '#9fbd69'],
   observatory: ['#8999a0', '#96a5aa', '#7d8e95'],
   rock: ['#7c8683', '#8e9892', '#6f7a76'],
   forest: ['#3f7548', '#4a8150', '#376a44'],
@@ -208,6 +209,15 @@ function drawPasture(ctx, x, y, tx, ty) {
   }
 }
 
+function drawOrchardFloor(ctx, x, y, tx, ty) {
+  tileRect(ctx, x, y, COLORS.orchard[(tx + ty) % COLORS.orchard.length]);
+  ctx.fillStyle = 'rgba(94, 113, 56, 0.28)';
+  ctx.fillRect(x + 3, y + 8, TILE_W - 6, 2);
+  ctx.fillRect(x + 3, y + TILE_H - 10, TILE_W - 6, 2);
+  ctx.fillStyle = 'rgba(235, 229, 155, 0.45)';
+  if ((tx + ty) % 2 === 0) ctx.fillRect(x + 9, y + 18, 3, 3);
+}
+
 function drawObservatoryFloor(ctx, x, y, tx, ty) {
   tileRect(ctx, x, y, COLORS.observatory[(tx + ty) % 3]);
   ctx.fillStyle = 'rgba(45, 59, 68, 0.42)';
@@ -256,6 +266,7 @@ function groundSprite(ground, tx, ty) {
   if (ground === 'farm') return (tx + ty) % 2 ? 'farm0' : 'farm1';
   if (ground === 'greenhouse') return 'green';
   if (ground === 'pasture') return 'pasture';
+  if (ground === 'orchard') return null;
   if (ground === 'observatory') return 'observatory';
   if (ground === 'rock') return 'rock';
   if (ground === 'wall') return 'wall';
@@ -273,6 +284,7 @@ function drawTile(ctx, ground, x, y, tx, ty, grass, now) {
   else if (ground === 'farm') drawFarm(ctx, x, y, tx, ty);
   else if (ground === 'greenhouse') drawGreenhouseFloor(ctx, x, y, tx, ty);
   else if (ground === 'pasture') drawPasture(ctx, x, y, tx, ty);
+  else if (ground === 'orchard') drawOrchardFloor(ctx, x, y, tx, ty);
   else if (ground === 'observatory') drawObservatoryFloor(ctx, x, y, tx, ty);
   else if (ground === 'rock') drawRock(ctx, x, y, tx, ty);
   else if (ground === 'forest') drawForestFloor(ctx, x, y, tx, ty);
@@ -471,6 +483,14 @@ function drawActorLabel(ctx, cx, cy, marker, name) {
 }
 
 function drawSpot(ctx, spot, x, y, now) {
+  if (spot.kind === 'mine') {
+    drawMineEntrance(ctx, x, y, now);
+    return;
+  }
+  if (spot.kind === 'fish') {
+    drawFishingPier(ctx, x, y, now, spot.name);
+    return;
+  }
   const pulse = Math.floor(now / 450 + spot.tx + spot.ty) % 2;
   ctx.fillStyle = 'rgba(42, 55, 43, 0.25)';
   ctx.fillRect(x - 12, y + 9, 24, 5);
@@ -491,6 +511,67 @@ function drawSpot(ctx, spot, x, y, now) {
   ctx.fillRect(x - labelWidth / 2, y - 35, labelWidth, 13);
   ctx.fillStyle = '#fff7df';
   ctx.fillText(spot.name, x, y - 28);
+}
+
+function drawFishingPier(ctx, x, y, now, name) {
+  const pulse = Math.floor(now / 520) % 2;
+  ctx.fillStyle = 'rgba(30, 42, 38, 0.3)';
+  ctx.fillRect(x - 20, y + 9, 40, 5);
+  ctx.fillStyle = '#8b5a38';
+  ctx.fillRect(x - 18, y - 17, 36, 25);
+  ctx.fillStyle = '#b77a48';
+  ctx.fillRect(x - 15, y - 14, 30, 4);
+  ctx.fillRect(x - 15, y - 5, 30, 4);
+  ctx.fillStyle = '#67432d';
+  ctx.fillRect(x - 18, y - 17, 4, 25);
+  ctx.fillRect(x + 14, y - 17, 4, 25);
+  ctx.strokeStyle = '#d6c08a';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + 8, y - 14);
+  ctx.lineTo(x + 16, y - 27);
+  ctx.lineTo(x + 22, y - 29);
+  ctx.stroke();
+  ctx.fillStyle = pulse ? '#f7db78' : '#eabf5e';
+  ctx.fillRect(x + 20, y - 30, 4, 4);
+  ctx.font = '10px Microsoft YaHei, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const labelWidth = Math.max(56, ctx.measureText(name).width + 10);
+  ctx.fillStyle = 'rgba(39, 54, 44, 0.84)';
+  ctx.fillRect(x - labelWidth / 2, y - 45, labelWidth, 14);
+  ctx.fillStyle = '#fff7df';
+  ctx.fillText(name, x, y - 38);
+}
+
+function drawMineEntrance(ctx, x, y, now) {
+  const pulse = Math.floor(now / 500) % 2;
+  ctx.fillStyle = 'rgba(30, 36, 34, 0.34)';
+  ctx.fillRect(x - 22, y + 10, 44, 6);
+  ctx.fillStyle = '#4d5554';
+  ctx.fillRect(x - 22, y - 26, 44, 34);
+  ctx.fillStyle = '#707773';
+  ctx.fillRect(x - 17, y - 22, 34, 5);
+  ctx.fillStyle = '#26302f';
+  ctx.fillRect(x - 14, y - 17, 28, 25);
+  ctx.fillStyle = '#111a1b';
+  ctx.fillRect(x - 9, y - 11, 18, 19);
+  ctx.fillStyle = pulse ? '#e8b85d' : '#c39145';
+  ctx.fillRect(x - 4, y - 4, 8, 6);
+  ctx.fillStyle = '#d5a95e';
+  ctx.fillRect(x - 25, y - 23, 4, 18);
+  ctx.fillRect(x + 21, y - 23, 4, 18);
+  ctx.font = '16px serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('⛏️', x, y - 35);
+  ctx.font = '10px Microsoft YaHei, sans-serif';
+  const label = '后山矿洞';
+  const labelWidth = 56;
+  ctx.fillStyle = 'rgba(39, 54, 44, 0.86)';
+  ctx.fillRect(x - labelWidth / 2, y - 51, labelWidth, 14);
+  ctx.fillStyle = '#fff7df';
+  ctx.fillText(label, x, y - 44);
 }
 
 function drawCrop(ctx, cx, cy, stage, icon, watered = false) {  if (stage <= 0) return;

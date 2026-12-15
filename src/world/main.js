@@ -69,6 +69,7 @@ import {
   soakHotSpring,
   collectShoreFind,
 } from './sim.js';
+import { createMineDungeon, dungeonTile, isDungeonWalkable, DUNGEON_WIDTH, DUNGEON_HEIGHT } from './mineDungeon.js';
 // 每格移动耗时（毫秒）。原来 180 偏快容易眩晕，放慢到 240 更从容。
 const MOVE_MS = 240;
 // 镜头竖直偏移，让玩家略靠画面下方，看得见前方的路（渲染与点击换算共用）。
@@ -88,6 +89,12 @@ const panel = document.getElementById('actionPanel');
 const dialogue = document.getElementById('dialogue');
 const bagPanel = document.getElementById('bagPanel');
 const actionHint = document.getElementById('actionHint');
+const mineDungeonOverlay = document.getElementById('mineDungeonOverlay');
+const mineDungeonTitle = document.getElementById('mineDungeonTitle');
+const mineDungeonInfo = document.getElementById('mineDungeonInfo');
+const mineDungeonGrid = document.getElementById('mineDungeonGrid');
+const mineDungeonActions = document.getElementById('mineDungeonActions');
+let mineDungeon = null;
 
 // 昼夜时钟从早上 8:00 起步，之后按现实时间推进（DAY_LEN_MS 一整天）。
 const startDayMs = (8 / 24) * DAY_LEN_MS;
@@ -672,8 +679,8 @@ function openApiary() {
 }
 
 function runSpot(spot) {
-  if (spot.kind === 'sell') return openStall();
-  if (spot.kind === 'board') return openBoard();
+  if (spot.kind === 'sell') return openStall(spot.name);
+  if (spot.kind === 'board') return openBoard(spot.name);
   if (spot.kind === 'forage') return apply(forageForest(state.world, Date.now()), 'harvest');
   if (spot.kind === 'lookout') return openLookout();
   if (spot.kind === 'observatory') {
@@ -836,10 +843,10 @@ function openGreenhouse(index) {
   })));
 }
 
-function openBoard() {
+function openBoard(title = '公告栏') {
   const request = boardRequestOf(state.clock);
   const amount = state.world.bag[request.item] || 0;
-  openPanel(`公告栏 · ${request.name}`, [
+  openPanel(`${title} · ${request.name}`, [
     {
       label: `${request.icon} ${request.text}（${amount}/${request.count}）`,
       run: () => apply(completeBoardRequest(state.world, state.clock), 'coin'),
@@ -865,10 +872,12 @@ function sellItem(item, amount) {
                 ? sellHoney(state.world, item.sellId, amount)
                 : sellOre(state.world, item.sellId, amount);
   apply(result, 'coin');
-  openStall(); // 卖完刷新货摊数量
+  openStall(stallTitle); // 卖完按当前摊位标题刷新数量
 }
 
-function openStall() {
+let stallTitle = '货摊';
+function openStall(title = '货摊') {
+  stallTitle = title;
   const items = describeBag(state.world).filter((item) => item.sell > 0);
   if (!items.length) {
     say('没有可以卖的东西');
@@ -885,16 +894,106 @@ function openStall() {
       buttons.push({ label: `↳ 全卖（+${item.sell * item.amount}）`, run: () => sellItem(item, item.amount) });
     }
   }
-  openPanel('货摊', buttons);
+  openPanel(stallTitle, buttons);
+}
+
+function closeMineDungeon() {
+  if (mineDungeonOverlay) mineDungeonOverlay.hidden = true;
+  mineDungeon = null;
+}
+
+function dungeonButton(label, run, disabled = false) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.disabled = disabled;
+  button.addEventListener('click', run);
+  return button;
+}
+
+function renderMineDungeon() {
+  if (!mineDungeon || !mineDungeonGrid) return;
+  const floor = mineDungeon.floors[mineDungeon.floor - 1];
+  mineDungeonTitle.textContent = `后山矿洞 · 第 ${mineDungeon.floor} 层`;
+  mineDungeonInfo.textContent = `随机布局  ·  体力 ${state.world.stamina}  ·  挖矿脉，走楼梯深入或返回`;
+  mineDungeonGrid.innerHTML = '';
+  mineDungeonGrid.style.gridTemplateColumns = `repeat(${DUNGEON_WIDTH}, 1fr)`;
+  for (let y = 0; y < DUNGEON_HEIGHT; y += 1) {
+    for (let x = 0; x < DUNGEON_WIDTH; x += 1) {
+      const tile = floor[y][x];
+      const button = dungeonButton('', () => moveMineDungeon(x, y));
+      const tileClass = tile === '#' ? 'wall' : tile;
+      button.className = `mine-tile mine-tile-${tileClass}`;
+      button.setAttribute('aria-label', tile === '#' ? '岩壁' : '矿洞通道');
+      if (mineDungeon.player.x === x && mineDungeon.player.y === y) {
+        button.classList.add('mine-tile-player');
+        button.textContent = '🧑‍🌾';
+      } else if (tile === 'ore') button.textContent = '💎';
+      else if (tile === 'up') button.textContent = '🔼';
+      else if (tile === 'down') button.textContent = '🔽';
+      else if (tile === 'exit') button.textContent = '🚪';
+      button.disabled = tile === '#' || Math.abs(x - mineDungeon.player.x) + Math.abs(y - mineDungeon.player.y) > 1;
+      mineDungeonGrid.appendChild(button);
+    }
+  }
+  mineDungeonActions.innerHTML = '';
+  const current = dungeonTile(mineDungeon);
+  if (current === 'ore') mineDungeonActions.appendChild(dungeonButton('⛏️ 挖掘这里的矿脉', mineDungeonDig));
+  if (current === 'up') {
+    const label = mineDungeon.floor === 1 ? '🔼 离开矿洞' : '🔼 回到上一层';
+    mineDungeonActions.appendChild(dungeonButton(label, () => changeMineFloor(-1)));
+  }
+  if (current === 'down') mineDungeonActions.appendChild(dungeonButton('🔽 下到下一层', () => changeMineFloor(1)));
+  if (current === 'exit') mineDungeonActions.appendChild(dungeonButton('🚪 走出矿洞', closeMineDungeon));
+  mineDungeonActions.appendChild(dungeonButton('返回矿口', closeMineDungeon));
+}
+
+function moveMineDungeon(x, y) {
+  if (!mineDungeon || !isDungeonWalkable(mineDungeon, x, y)) return;
+  if (Math.abs(x - mineDungeon.player.x) + Math.abs(y - mineDungeon.player.y) > 1) return;
+  mineDungeon.player = { x, y };
+  renderMineDungeon();
+}
+
+function changeMineFloor(delta) {
+  if (!mineDungeon) return;
+  const next = mineDungeon.floor + delta;
+  if (next < 1) {
+    closeMineDungeon();
+    return;
+  }
+  mineDungeon.floor = Math.max(1, Math.min(3, next));
+  mineDungeon.player = { x: 1, y: 1 };
+  renderMineDungeon();
+}
+
+function mineDungeonDig() {
+  if (!mineDungeon || dungeonTile(mineDungeon) !== 'ore') return;
+  const result = digMine(state.world, Date.now());
+  if (!result.ok) {
+    apply(result, 'click');
+    renderMineDungeon();
+    return;
+  }
+  apply(result, 'harvest');
+  mineDungeon.floors[mineDungeon.floor - 1][mineDungeon.player.y][mineDungeon.player.x] = '.';
+  renderMineDungeon();
+}
+
+function openMineDungeon() {
+  mineDungeon = createMineDungeon(Date.now() + Math.floor(Math.random() * 100000));
+  panel.hidden = true;
+  mineDungeonOverlay.hidden = false;
+  renderMineDungeon();
 }
 
 function openMine() {
-  openPanel(`矿洞（体力 ${state.world.stamina}）`, [
-    { label: '挖一下', run: () => apply(digMine(state.world, Date.now()), 'click') },
-    { label: '升级镐子', run: () => apply(upgradePick(state.world), 'coin') },
+  openPanel(`矿洞 · 体力 ${state.world.stamina}`, [
+    { label: '🗺️ 进入随机矿洞（3层）', run: openMineDungeon },
+    { label: '⛏️ 在入口挖一块', run: () => apply(digMine(state.world, Date.now()), 'click') },
+    { label: '🔧 升级镐子', run: () => apply(upgradePick(state.world), 'coin') },
   ]);
 }
-
 function openCraft() {
   const job = state.world.crafting;
   if (job && state.clock >= job.readyAt) {
@@ -1006,7 +1105,26 @@ if (fishOverlay) {
   });
 }
 
+// 随机矿洞浮层：点遮罩关闭，和钓鱼/帮助浮层保持一致。
+if (mineDungeonOverlay) {
+  mineDungeonOverlay.addEventListener('pointerdown', (event) => {
+    if (event.target === mineDungeonOverlay) closeMineDungeon();
+  });
+}
+
 window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    cancelFishing();
+    closeMineDungeon();
+    panel.hidden = true;
+    dialogue.hidden = true;
+    bagPanel.hidden = true;
+    closeHelp();
+    closeMap();
+    return;
+  }
+  // 矿洞打开时吞掉其余快捷键，避免后台小镇被交互。
+  if (mineDungeon) return;
   if (event.key === 'e' || event.key === 'E' || event.key === ' ') {
     event.preventDefault();
     interact();
@@ -1017,14 +1135,6 @@ window.addEventListener('keydown', (event) => {
   if (event.key === 'm' || event.key === 'M') {
     if (mapOpen) closeMap();
     else openMap();
-  }
-  if (event.key === 'Escape') {
-    cancelFishing();
-    panel.hidden = true;
-    dialogue.hidden = true;
-    bagPanel.hidden = true;
-    closeHelp();
-    closeMap();
   }
 });
 

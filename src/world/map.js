@@ -19,6 +19,7 @@ const TILES = {
   'p': 'plaza',
   'a': 'pasture',
   'o': 'observatory',
+  'q': 'orchard',
 };
 
 function makeMap() {
@@ -47,10 +48,14 @@ function makeMap() {
   // Northern ridges and mine approach.
   fill(2, 2, 10, 4, 'm');
   fill(19, 2, 23, 4, 'm');
+  // A recessed cave mouth anchors the mine entrance at the end of the north path.
+  fill(10, 2, 14, 3, 'm');
+  fill(11, 4, 13, 4, 'm');
   // 山顶观景台：石阶从山脊南侧接入主路。
   fill(5, 2, 10, 4, 'o');
   grid[4][7] = ',';
   line(1, 5, 11, 5, ',');
+  line(11, 5, 12, 5, ',');
   line(18, 5, 24, 5, ',');
 
   // East lake with a sandy shore.
@@ -92,6 +97,9 @@ function makeMap() {
   fill(32, 25, 37, 32, '.');
   fill(34, 26, 37, 28, 'h');
 
+  // A dedicated orchard sits beside the south lane, with clear rows for the fruit trees.
+  fill(23, 25, 30, 29, 'q');
+
   // Main roads, central square and neighborhood branches.
   line(15, 1, 15, 38, ',');
   line(16, 1, 16, 38, ',');
@@ -108,6 +116,19 @@ function makeMap() {
   line(21, 24, 31, 24, ',');
   line(31, 24, 31, 32, ',');
   line(31, 32, 35, 32, ',');
+
+  // A small civic garden grows out of the south road, giving the lower village
+  // a second gathering space instead of leaving the whole area as open grass.
+  fill(9, 26, 16, 30, 'p');
+  line(12, 24, 12, 30, ',');
+  line(9, 30, 16, 30, ',');
+  line(1, 27, 7, 27, ',');
+  line(7, 27, 7, 30, ',');
+  line(17, 30, 22, 30, ',');
+
+  // A quiet orchard lane links the garden to the eastern bathhouse path.
+  line(22, 24, 22, 30, ',');
+  line(22, 30, 31, 30, ',');
 
   // Paved forecourts tie the shop fronts into the street grid.
   fill(2, 6, 5, 8, 'p');
@@ -154,15 +175,20 @@ export const BUILDINGS = [
   { id: 'kitchen', name: '料理铺', tx: 23, ty: 6, w: 4, h: 3, color: '#e1a282', roof: '#a55142', trim: '#ffdbb0' },
   { id: 'forestCabin', name: '林间小屋', tx: 27, ty: 6, w: 3, h: 3, color: '#a77b55', roof: '#5a4639', trim: '#e5bb73' },
   { id: 'barn', name: '畜舍', tx: 8, ty: 33, w: 5, h: 3, color: '#c98f5a', roof: '#7a4a2c', trim: '#f0cd8b' },
+  { id: 'library', name: '小镇图书馆', tx: 3, ty: 27, w: 4, h: 3, color: '#a8b9c9', roof: '#536b85', trim: '#e4d3a3' },
+  { id: 'communityHall', name: '社区会堂', tx: 18, ty: 27, w: 4, h: 3, color: '#d0a67f', roof: '#78534a', trim: '#f1d29c' },
   { id: 'bathhouse', name: '林间温泉', tx: 33, ty: 29, w: 4, h: 3, color: '#b8c9ad', roof: '#527e78', trim: '#e1d59f' },
 ];
 
 // 交互点：走到相邻格按键触发。
 export const SPOTS = [
   { id: 'stall', name: '货摊', kind: 'sell', tx: 14, ty: 28, icon: '🧺' },
+  { id: 'libraryStall', name: '图书馆书摊', kind: 'sell', tx: 4, ty: 30, icon: '📚' },
   { id: 'fountain', name: '许愿喷泉', kind: 'wish', tx: 13, ty: 15, icon: '⛲' },
   { id: 'noticeBoard', name: '公告栏', kind: 'board', tx: 18, ty: 12, icon: '📌' },
+  { id: 'hallBoard', name: '社区公告栏', kind: 'board', tx: 19, ty: 30, icon: '📌' },
   { id: 'pier', name: '湖畔', kind: 'fish', tx: 21, ty: 15, icon: '🎣' },
+  { id: 'eastPier', name: '东岸钓鱼台', kind: 'fish', tx: 27, ty: 19, icon: '🎣' },
   { id: 'mine', name: '后山矿洞', kind: 'mine', tx: 12, ty: 4, icon: '⛏️' },
   { id: 'observatory', name: '山顶观星台', kind: 'observatory', tx: 6, ty: 3, icon: '🔭' },
   { id: 'lookout', name: '风车坡', kind: 'lookout', tx: 25, ty: 4, icon: '🌬️' },
@@ -243,8 +269,8 @@ export const PROPS = [
   { type: 'signpost', tx: 13, ty: 25 }, { type: 'signpost', tx: 17, ty: 25 },
   { type: 'flowerbed', tx: 10, ty: 25 }, { type: 'bench', tx: 11, ty: 26 }, { type: 'shrub', tx: 9, ty: 27 },
   { type: 'flowerbed', tx: 12, ty: 27 },
-  { type: 'flowerbed', tx: 20, ty: 25 }, { type: 'bench', tx: 19, ty: 26 }, { type: 'shrub', tx: 21, ty: 27 },
-  { type: 'flowerbed', tx: 18, ty: 27 },
+  { type: 'flowerbed', tx: 20, ty: 25 }, { type: 'bench', tx: 19, ty: 26 }, { type: 'shrub', tx: 23, ty: 27 },
+  { type: 'flowerbed', tx: 17, ty: 27 },
   { type: 'shrub', tx: 8, ty: 29 }, { type: 'flowerbed', tx: 22, ty: 29 },
   { type: 'shrub', tx: 5, ty: 30 }, { type: 'shrub', tx: 25, ty: 30 },
   // 农田旁的农家小院：稻草人、木箱、木桶、花圃
@@ -252,7 +278,7 @@ export const PROPS = [
   { type: 'flowerbed', tx: 3, ty: 25 }, { type: 'shrub', tx: 7, ty: 25 },
   // 温室旁的花架与灌木
   { type: 'pot', tx: 23, ty: 22 }, { type: 'pot', tx: 27, ty: 24 }, { type: 'shrub', tx: 28, ty: 25 },
-  { type: 'signpost', tx: 21, ty: 27 },
+  { type: 'signpost', tx: 17, ty: 28 },
   // 西边店铺门口的盆栽
   { type: 'pot', tx: 8, ty: 7 }, { type: 'pot', tx: 8, ty: 11 }, { type: 'pot', tx: 8, ty: 14 },
   // 北边加工区的木桶木箱
@@ -264,6 +290,17 @@ export const PROPS = [
   // 山顶观星台：入口路牌与望远镜。
   { type: 'signpost', tx: 5, ty: 3 },
   { type: 'telescope', tx: 9, ty: 3 },
+  // South garden paths and the two new civic buildings.
+  { type: 'bench', tx: 10, ty: 26 }, { type: 'bench', tx: 15, ty: 28 },
+  { type: 'flowerbed', tx: 9, ty: 28 }, { type: 'flowerbed', tx: 13, ty: 27 },
+  { type: 'shrub', tx: 10, ty: 29 }, { type: 'shrub', tx: 15, ty: 30 },
+  { type: 'signpost', tx: 8, ty: 27 }, { type: 'pot', tx: 2, ty: 30 },
+  { type: 'bench', tx: 8, ty: 30 }, { type: 'flowerbed', tx: 17, ty: 30 },
+  { type: 'shrub', tx: 22, ty: 31 }, { type: 'pot', tx: 24, ty: 30 },
+  // Small clearings make the forest edge feel inhabited without blocking it.
+  { type: 'shrub', tx: 32, ty: 6 }, { type: 'shrub', tx: 37, ty: 8 },
+  { type: 'flowerbed', tx: 32, ty: 16 }, { type: 'signpost', tx: 36, ty: 20 },
+  { type: 'bench', tx: 30, ty: 22 }, { type: 'pot', tx: 29, ty: 24 },
 ];
 
 // 装饰路灯：只用于渲染，夜里会亮起暖黄的灯光，不参与寻路与阻挡。

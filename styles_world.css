@@ -348,6 +348,68 @@ html, body {
 }
 .fish-hint { margin-top: 12px; font-size: 12px; color: #6a6157; line-height: 1.5; }
 
+#mineDungeonOverlay:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(9, 13, 15, 0.78);
+  padding: 14px;
+}
+.mine-dungeon-frame {
+  width: min(720px, 96vw);
+  max-height: 94vh;
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid rgba(231, 211, 162, 0.35);
+  border-radius: 16px;
+  background: linear-gradient(145deg, #242c2d, #111718);
+  color: #f4e6c2;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+}
+.mine-dungeon-title { font-size: 20px; font-weight: 700; text-align: center; }
+.mine-dungeon-info { margin: 6px 0 14px; text-align: center; color: #c9b889; font-size: 13px; }
+.mine-dungeon-grid {
+  display: grid;
+  gap: 3px;
+  width: min(620px, 90vw);
+  margin: 0 auto;
+  padding: 8px;
+  border: 4px solid #354348;
+  border-radius: 10px;
+  background: #0a0f10;
+  image-rendering: pixelated;
+}
+.mine-tile {
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: #354844;
+  color: #fff3bf;
+  font-size: clamp(12px, 2.5vw, 22px);
+  cursor: pointer;
+}
+.mine-tile:disabled { cursor: default; }
+.mine-tile-wall { background: #172022; box-shadow: inset 0 0 0 2px #202e30; }
+.mine-tile-ore { background: #755d48; box-shadow: inset 0 0 0 2px #b68f5b; }
+.mine-tile-up, .mine-tile-down, .mine-tile-exit { background: #4e6f70; }
+.mine-tile-player { outline: 2px solid #f7d77e; outline-offset: -2px; background: #7b6848; }
+.mine-dungeon-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+.mine-dungeon-actions button {
+  border: 1px solid rgba(240, 220, 172, 0.35);
+  border-radius: 8px;
+  padding: 9px 13px;
+  background: #3b5f55;
+  color: #fff6db;
+  cursor: pointer;
+}
+.mine-dungeon-actions button:hover { background: #4f7968; }
+.mine-dungeon-help { margin-top: 12px; text-align: center; color: #a9b3a2; font-size: 12px; }
+
 /* 帮助 / 新手引导 */
 #helpOverlay:not([hidden]) {
   position: fixed;

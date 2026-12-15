@@ -121,6 +121,32 @@ describe('小镇地图', () => {
     expect(observatoryProps.every((prop) => !isBlocked(prop.tx, prop.ty))).toBe(true);
   });
 
+  it('图书馆门前有可卖货的书摊，且能从出生点走到', () => {
+    const library = BUILDINGS.find((building) => building.id === 'library');
+    expect(library).toBeTruthy();
+    const stall = SPOTS.find((spot) => spot.id === 'libraryStall');
+    expect(stall).toBeTruthy();
+    expect(stall.kind).toBe('sell');
+    expect(stall.ty).toBe(library.ty + library.h);
+    expect(stall.tx).toBeGreaterThanOrEqual(library.tx);
+    expect(stall.tx).toBeLessThan(library.tx + library.w);
+    expect(isBlocked(stall.tx, stall.ty)).toBe(false);
+    expect(findPath(SPAWN, stall, isBlocked).length).toBeGreaterThan(0);
+  });
+
+  it('社区会堂门前有公告栏，且能从出生点走到', () => {
+    const hall = BUILDINGS.find((building) => building.id === 'communityHall');
+    expect(hall).toBeTruthy();
+    const board = SPOTS.find((spot) => spot.id === 'hallBoard');
+    expect(board).toBeTruthy();
+    expect(board.kind).toBe('board');
+    expect(board.ty).toBe(hall.ty + hall.h);
+    expect(board.tx).toBeGreaterThanOrEqual(hall.tx);
+    expect(board.tx).toBeLessThan(hall.tx + hall.w);
+    expect(isBlocked(board.tx, board.ty)).toBe(false);
+    expect(findPath(SPAWN, board, isBlocked).length).toBeGreaterThan(0);
+  });
+
   it('湖岸潮池都能从出生点抵达且地面可行走', () => {
     expect(SHORE_TIDEPOOLS).toHaveLength(3);
     for (const pool of SHORE_TIDEPOOLS) {
