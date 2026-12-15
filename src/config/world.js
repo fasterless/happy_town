@@ -5,6 +5,30 @@
 
 export const FORAGE_LIMIT_PER_DAY = 3;
 
+// 广场西侧野餐草坪：每天野餐一次，恢复少量体力，并按日期固定偶遇一位邻居。
+// 数值只放这里，玩法在 sim.js，位置登记在 map.js 的 SPOTS。
+export const PICNIC_RESTORE = 2;
+export const PICNIC_FRIEND_POINTS = 2;
+
+// 北坡采石场：每天一次，主产石料（独立 key，避免污染主游戏的矿石表），
+// 小概率带出铜矿供镐子升级。石料在货摊出售，售价登记在这里。
+export const QUARRY_YIELD = { stoneMin: 2, stoneMax: 4, copperChance: 0.35 };
+export const QUARRY_STONE = { key: 'quarry_stone', name: '石料', icon: '🪨', sellPrice: 6 };
+
+// 溪畔营地：只有入夜（18:00—次日 5:00）才能烤火，每晚一次，恢复 3 点体力。
+export const CAMP_RESTORE = 3;
+export const CAMP_NIGHT_START = 18;
+export const CAMP_NIGHT_END = 5;
+
+// 林间秘境：每天一次，采到稀有林间物件（背包 key 沿用 forage_ 前缀以便出售）。
+// rare=true 的条目权重低、售价高，用于给东部森林一条值得跑一趟的收益线。
+export const secretFinds = [
+  { key: 'forage_moss', name: '荧光苔', icon: '🌿', weight: 46, min: 1, max: 2, sellPrice: 28 },
+  { key: 'forage_amber', name: '林间琥珀', icon: '🟠', weight: 30, min: 1, max: 1, sellPrice: 52 },
+  { key: 'forage_moonflower', name: '月光花', icon: '🌙', weight: 18, min: 1, max: 1, sellPrice: 88, rare: true },
+  { key: 'forage_starlight', name: '星屑', icon: '✨', weight: 6, min: 1, max: 1, sellPrice: 160, rare: true },
+];
+
 export const forageLoot = [
   { key: 'forage_berry', name: '野莓', icon: '🫐', weight: 38, min: 1, max: 2, sellPrice: 14 },
   { key: 'forage_herb', name: '香草', icon: '🌿', weight: 30, min: 1, max: 2, sellPrice: 11 },

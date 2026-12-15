@@ -20,6 +20,10 @@ const TILES = {
   'a': 'pasture',
   'o': 'observatory',
   'q': 'orchard',
+  'k': 'picnic',
+  'c': 'quarry',
+  'v': 'camp',
+  'w': 'secret',
 };
 
 function makeMap() {
@@ -51,6 +55,8 @@ function makeMap() {
   // A recessed cave mouth anchors the mine entrance at the end of the north path.
   fill(10, 2, 14, 3, 'm');
   fill(11, 4, 13, 4, 'm');
+  // 北部山脊东段的采石场：把一段荒岩整理成有明显作业面的碎石坡。
+  fill(19, 2, 23, 4, 'c');
   // 山顶观景台：石阶从山脊南侧接入主路。
   fill(5, 2, 10, 4, 'o');
   grid[4][7] = ',';
@@ -99,6 +105,16 @@ function makeMap() {
 
   // A dedicated orchard sits beside the south lane, with clear rows for the fruit trees.
   fill(23, 25, 30, 29, 'q');
+
+  // A fireside camp on the grass strip east of the bathhouse lane (keep the x31 road intact).
+  fill(32, 29, 32, 31, 'v');
+  fill(30, 31, 30, 31, 'v');
+
+  // A hidden glade deep in the eastern forest, tucked between the apiary and the shore path.
+  fill(34, 20, 35, 21, 'w');
+
+  // A picnic lawn on the quiet west side of the square; blankets and benches are props below.
+  fill(2, 17, 9, 19, 'k');
 
   // Main roads, central square and neighborhood branches.
   line(15, 1, 15, 38, ',');
@@ -187,6 +203,10 @@ export const SPOTS = [
   { id: 'fountain', name: '许愿喷泉', kind: 'wish', tx: 13, ty: 15, icon: '⛲' },
   { id: 'noticeBoard', name: '公告栏', kind: 'board', tx: 18, ty: 12, icon: '📌' },
   { id: 'hallBoard', name: '社区公告栏', kind: 'board', tx: 19, ty: 30, icon: '📌' },
+  { id: 'picnicLawn', name: '野餐草坪', kind: 'picnic', tx: 5, ty: 18, icon: '🧺' },
+  { id: 'quarry', name: '北坡采石场', kind: 'quarry', tx: 21, ty: 3, icon: '🪨' },
+  { id: 'camp', name: '溪畔营地', kind: 'camp', tx: 32, ty: 30, icon: '🏕️' },
+  { id: 'secretGrove', name: '林间秘境', kind: 'secret', tx: 35, ty: 20, icon: '✨' },
   { id: 'pier', name: '湖畔', kind: 'fish', tx: 21, ty: 15, icon: '🎣' },
   { id: 'eastPier', name: '东岸钓鱼台', kind: 'fish', tx: 27, ty: 19, icon: '🎣' },
   { id: 'mine', name: '后山矿洞', kind: 'mine', tx: 12, ty: 4, icon: '⛏️' },
@@ -297,6 +317,16 @@ export const PROPS = [
   { type: 'signpost', tx: 8, ty: 27 }, { type: 'pot', tx: 2, ty: 30 },
   { type: 'bench', tx: 8, ty: 30 }, { type: 'flowerbed', tx: 17, ty: 30 },
   { type: 'shrub', tx: 22, ty: 31 }, { type: 'pot', tx: 24, ty: 30 },
+  // 野餐草坪：野餐垫、遮阳伞、长椅与花圃，把西侧空地布置成休息区。
+  { type: 'picnicMat', tx: 3, ty: 18 }, { type: 'picnicMat', tx: 7, ty: 17 },
+  { type: 'parasol', tx: 8, ty: 19 },
+  { type: 'bench', tx: 4, ty: 19 }, { type: 'bench', tx: 9, ty: 17 },
+  { type: 'flowerbed', tx: 2, ty: 19 }, { type: 'flowerbed', tx: 9, ty: 18 },
+  // 北坡采石场：矿车、木箱与路牌，点缀在采石面周围（避开交互点 21,3）。
+  { type: 'crate', tx: 20, ty: 4 }, { type: 'barrel', tx: 23, ty: 4 }, { type: 'signpost', tx: 19, ty: 4 },
+  // 溪畔营地：帐篷造型的木箱与长椅；秘境入口放一盆花和一盏灯似的花圃。
+  { type: 'crate', tx: 30, ty: 30 }, { type: 'bench', tx: 32, ty: 28 },
+  { type: 'shrub', tx: 34, ty: 19 }, { type: 'flowerbed', tx: 35, ty: 21 },
   // Small clearings make the forest edge feel inhabited without blocking it.
   { type: 'shrub', tx: 32, ty: 6 }, { type: 'shrub', tx: 37, ty: 8 },
   { type: 'flowerbed', tx: 32, ty: 16 }, { type: 'signpost', tx: 36, ty: 20 },

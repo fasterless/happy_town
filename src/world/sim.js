@@ -14,7 +14,10 @@ import { cafeGuests, CAFE_GUESTS_PER_DAY, getCafePrice } from '../config/cafe.js
 import { FARM_PLOTS, ORCHARD_TREES, RANCH_ANIMALS, APIARY_HIVES, SHORE_TIDEPOOLS } from './map.js';
 import {
   FORAGE_LIMIT_PER_DAY, boardRequests, forageLoot, orchardFruits, ranchAnimals, apiaryHoney, APIARY_YIELD, shoreFinds,
+  PICNIC_RESTORE, PICNIC_FRIEND_POINTS, QUARRY_YIELD, QUARRY_STONE,
+  CAMP_RESTORE, CAMP_NIGHT_START, CAMP_NIGHT_END, secretFinds,
 } from '../config/world.js';
+import { defaultFriends } from '../config/npcs.js';
 
 // 鱼类表与 src/systems/fishing.js 的 fishes 一致。
 // 不直接 import 那个文件：它会把整个 systems 层拖进来。
@@ -104,6 +107,10 @@ export function createWorldState(now = Date.now()) {
     ranch: {},
     apiary: {},
     springDay: '',
+    picnicDay: '',
+    quarryDay: '',
+    campDay: '',
+    secretDay: '',
     shore: {},
     crafting: null,
     pickLevel: 1,
@@ -490,7 +497,8 @@ export function completeBoardRequest(state, now) {
 
 export function sellForage(state, key, amount) {
   const next = clone(state);
-  const item = forageLoot.find((entry) => entry.key === key);
+  const item = forageLoot.find((entry) => entry.key === key)
+    || secretFinds.find((entry) => entry.key === key);
   if (!item) return fail(state, '这件东西不能在货摊出售');
   if (!take(next, key, amount)) return fail(state, '背包里不够');
   const earned = item.sellPrice * amount;
@@ -527,6 +535,122 @@ export function soakHotSpring(state, now) {
   next.stamina += restored;
   next.springDay = day;
   return { ok: true, message: `泡过温泉，恢复 ${restored} 点体力（剩余 ${next.stamina}）`, state: next };
+}
+
+/** 今天在野餐草坪偶遇的邻居，按日期固定，刷新页面也不会换人。 */
+export function picnicFriendOf(now) {
+  return defaultFriends[stableHash(dayKey(now)) % defaultFriends.length];
+}
+
+/**
+ * 野餐草坪：每天一次，恢复少量体力，并按日期固定偶遇一位邻居加好感。
+ * 与温泉分开记录，所以同一天既能泡温泉也能野餐。
+ */
+export function havePicnic(state, now) {
+  const day = dayKey(now);
+  if (state.picnicDay === day) return fail(state, '今天已经野餐过了，明天再来');
+  const next = clone(state);
+  rollDaily(next, now);
+  const restored = Math.min(PICNIC_RESTORE, Math.max(0, getPickaxe(next.pickLevel).maxStamina - next.stamina));
+  next.stamina += restored;
+  next.picnicDay = day;
+  bump(next, 'picnics');
+
+  const friend = picnicFriendOf(now);
+  if (!next.friends) next.friends = {};
+  const rec = { ...(next.friends[friend.id] || { points: 0, day: '' }) };
+  const gained = Math.min(PICNIC_FRIEND_POINTS, FRIEND_MAX - rec.points);
+  rec.points = Math.min(FRIEND_MAX, rec.points + PICNIC_FRIEND_POINTS);
+  next.friends[friend.id] = rec;
+  if (gained > 0) bump(next, 'talks');
+
+  return {
+    ok: true,
+    message: `在野餐草坪休息，恢复 ${restored} 点体力；偶遇${friend.name}，好感 +${gained}`,
+    state: next,
+  };
+}
+
+/** 采石场的石料在货摊出售（铜矿仍走矿石出售链路）。 */
+export function sellQuarry(state, key, amount) {
+  if (key !== QUARRY_STONE.key) return fail(state, '这不是采石场的石料');
+  const next = clone(state);
+  if (!take(next, key, amount)) return fail(state, '背包里不够');
+  const earned = QUARRY_STONE.sellPrice * amount;
+  next.coin += earned;
+  bump(next, 'coinEarned', earned);
+  return { ok: true, message: `卖掉${QUARRY_STONE.name}，+${earned} 金币`, state: next };
+}
+
+/** 北坡采石场：每天一次，主产石料，小概率带出可升级镐子的铜矿。 */
+export function quarryStone(state, now) {
+  const day = dayKey(now);
+  if (state.quarryDay === day) return fail(state, '今天的采石面已经敲过了，明天再来');
+  const next = clone(state);
+  rollDaily(next, now);
+  const amount = QUARRY_YIELD.stoneMin
+    + Math.floor(Math.random() * (QUARRY_YIELD.stoneMax - QUARRY_YIELD.stoneMin + 1));
+  add(next, QUARRY_STONE.key, amount);
+  bump(next, 'quarry');
+  let extra = '';
+  if (Math.random() < QUARRY_YIELD.copperChance) {
+    add(next, 'ore_copper', 1);
+    extra = '，还捡到 1 块铜矿';
+  }
+  next.quarryDay = day;
+  return { ok: true, message: `在北坡采到石头×${amount}${extra}`, state: next };
+}
+
+/** 溪畔营地是否入夜（18:00—次日 5:00，按游戏内小时）。 */
+export function isCampNight(hour) {
+  const h = ((hour % 24) + 24) % 24;
+  return h >= CAMP_NIGHT_START || h < CAMP_NIGHT_END;
+}
+
+/**
+ * 营地烤火：每晚一次，恢复体力。白天生火不安全，直接劝退。
+ * hour 由调用方传入游戏内小时（0—24），sim 保持纯函数便于测试。
+ */
+export function campByFire(state, now, hour) {
+  const day = dayKey(now);
+  if (!isCampNight(hour)) return fail(state, '天还亮着，等入夜再来烤火吧');
+  if (state.campDay === day) return fail(state, '今晚已经烤过火了，明晚再来');
+  const next = clone(state);
+  rollDaily(next, now);
+  const restored = Math.min(CAMP_RESTORE, Math.max(0, getPickaxe(next.pickLevel).maxStamina - next.stamina));
+  next.stamina += restored;
+  next.campDay = day;
+  bump(next, 'camps');
+  return {
+    ok: true,
+    message: restored > 0
+      ? `在溪畔烤火，恢复 ${restored} 点体力（剩余 ${next.stamina}）`
+      : '在溪畔烤了火，暖洋洋的，体力已经满了',
+    state: next,
+  };
+}
+
+/** 林间秘境：每天一次，按权重采到一件稀有林间物件，日期固定不重复刷。 */
+export function forageSecret(state, now) {
+  const day = dayKey(now);
+  if (state.secretDay === day) return fail(state, '秘境今天已经逛过了，明天再来');
+  const next = clone(state);
+  rollDaily(next, now);
+  const total = secretFinds.reduce((sum, item) => sum + item.weight, 0);
+  let roll = Math.random() * total;
+  let drop = secretFinds[secretFinds.length - 1];
+  for (const item of secretFinds) {
+    roll -= item.weight;
+    if (roll <= 0) {
+      drop = item;
+      break;
+    }
+  }
+  const amount = drop.min + Math.floor(Math.random() * (drop.max - drop.min + 1));
+  add(next, drop.key, amount);
+  bump(next, 'secrets');
+  next.secretDay = day;
+  return { ok: true, message: `在林间秘境找到${drop.name}×${amount}`, state: next };
 }
 
 export function upgradePick(state) {
@@ -710,6 +834,13 @@ function buildCatalog() {
   for (const item of forageLoot) {
     catalog.set(item.key, { name: item.name, icon: item.icon, sell: item.sellPrice, sellKind: 'forage', sellId: item.key });
   }
+  for (const item of secretFinds) {
+    catalog.set(item.key, { name: item.name, icon: item.icon, sell: item.sellPrice, sellKind: 'forage', sellId: item.key });
+  }
+  catalog.set(QUARRY_STONE.key, {
+    name: QUARRY_STONE.name, icon: QUARRY_STONE.icon, sell: QUARRY_STONE.sellPrice,
+    sellKind: 'quarry', sellId: QUARRY_STONE.key,
+  });
   for (const item of shoreFinds) {
     catalog.set(item.key, { name: item.name, icon: item.icon, sell: item.sellPrice, sellKind: 'shore', sellId: item.key });
   }
@@ -841,6 +972,10 @@ export function dailyRemaining(state, now) {
     apiary: APIARY_HIVES.filter((_, i) => (state.apiary?.[i]) !== day).length,
     shore: SHORE_TIDEPOOLS.filter((_, i) => state.shore?.[i] !== day).length,
     spring: state.springDay === day || stamina >= getPickaxe(state.pickLevel).maxStamina ? 0 : 1,
+    picnic: state.picnicDay === day ? 0 : 1,
+    quarry: state.quarryDay === day ? 0 : 1,
+    camp: state.campDay === day ? 0 : 1,
+    secret: state.secretDay === day ? 0 : 1,
   };
 }
 
@@ -875,6 +1010,10 @@ export function achievementsOf(state) {
     { id: 'ranch', icon: '🐄', name: '牧场之友', goal: 40, value: s.ranch || 0, desc: '照料牧场动物 40 次' },
     { id: 'honey', icon: '🍯', name: '甜蜜守望', goal: 30, value: s.honey || 0, desc: '从蜂场收取 30 罐蜂蜜' },
     { id: 'shore', icon: '🐚', name: '海岸寻宝', goal: 30, value: s.shore || 0, desc: '在湖岸潮池搜寻 30 次' },
+    { id: 'picnic', icon: '🧺', name: '野餐时光', goal: 15, value: s.picnics || 0, desc: '在野餐草坪休息 15 次' },
+    { id: 'quarry', icon: '🪨', name: '采石能手', goal: 20, value: s.quarry || 0, desc: '在北坡采石 20 次' },
+    { id: 'camp', icon: '🏕️', name: '篝火夜话', goal: 10, value: s.camps || 0, desc: '在溪畔营地烤火 10 晚' },
+    { id: 'secret', icon: '✨', name: '秘境寻踪', goal: 20, value: s.secrets || 0, desc: '探访林间秘境 20 次' },
   ];
   return defs.map((d) => ({ ...d, done: d.value >= d.goal }));
 }

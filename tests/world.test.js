@@ -44,6 +44,14 @@ import {
   apiaryReady,
   sellHoney,
   soakHotSpring,
+  havePicnic,
+  picnicFriendOf,
+  quarryStone,
+  sellQuarry,
+  campByFire,
+  isCampNight,
+  forageSecret,
+  sellForage,
   collectShoreFind,
   shoreReady,
   sellShoreFind,
@@ -145,6 +153,43 @@ describe('小镇地图', () => {
     expect(board.tx).toBeLessThan(hall.tx + hall.w);
     expect(isBlocked(board.tx, board.ty)).toBe(false);
     expect(findPath(SPAWN, board, isBlocked).length).toBeGreaterThan(0);
+  });
+
+  it('野餐草坪铺满整块空地、交互点可从出生点走到，装饰不重叠', () => {
+    const lawn = SPOTS.find((spot) => spot.id === 'picnicLawn');
+    expect(lawn).toBeTruthy();
+    expect(lawn.kind).toBe('picnic');
+    for (let y = 17; y <= 19; y += 1) {
+      for (let x = 2; x <= 9; x += 1) {
+        expect(ROWS[y][x]).toBe('k');
+        expect(isBlocked(x, y)).toBe(false);
+      }
+    }
+    expect(findPath(SPAWN, lawn, isBlocked).length).toBeGreaterThan(0);
+    const lawnProps = PROPS.filter((p) => p.tx >= 2 && p.tx <= 9 && p.ty >= 17 && p.ty <= 19);
+    expect(lawnProps.length).toBeGreaterThan(0);
+    const keys = lawnProps.map((p) => `${p.tx},${p.ty}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).not.toContain(`${lawn.tx},${lawn.ty}`);
+  });
+
+  it('采石场/营地/秘境三处都铺了专属地面、地标可达且不压在装饰上', () => {
+    const checks = [
+      ['quarry', 'quarry', 21, 3, 19, 2, 23, 4],
+      ['camp', 'camp', 32, 30, 32, 29, 32, 31],
+      ['secretGrove', 'secret', 35, 20, 34, 20, 35, 21],
+    ];
+    const propKeys = new Set(PROPS.map((p) => `${p.tx},${p.ty}`));
+    for (const [id, ground, sx, sy, x0, y0, x1, y1] of checks) {
+      const spot = SPOTS.find((s) => s.id === id);
+      expect(spot).toBeTruthy();
+      expect(spot.tx).toBe(sx);
+      expect(spot.ty).toBe(sy);
+      expect(isBlocked(sx, sy)).toBe(false);
+      expect(findPath(SPAWN, spot, isBlocked).length).toBeGreaterThan(0);
+      expect(ROWS[y0][x0]).toBe(ground === 'quarry' ? 'c' : ground === 'camp' ? 'v' : 'w');
+      expect(propKeys.has(`${sx},${sy}`)).toBe(false);
+    }
   });
 
   it('湖岸潮池都能从出生点抵达且地面可行走', () => {
@@ -723,5 +768,158 @@ describe('蜂场', () => {
     expect(ach).toBeTruthy();
     expect(ach.value).toBeGreaterThan(0);
     expect(dailyRemaining(state, NOW).apiary).toBe(APIARY_HIVES.length - 1);
+  });
+});
+
+describe('野餐草坪', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('每天一次、恢复体力并给固定邻居加好感，隔天恢复', () => {
+    const friend = picnicFriendOf(NOW);
+    expect(friend).toBeTruthy();
+    expect(picnicFriendOf(NOW)).toBe(friend);
+
+    let state = createWorldState(NOW);
+    state = digMine(state, NOW).state;
+    state = digMine(state, NOW).state;
+    const staminaBefore = state.stamina;
+    const pointsBefore = state.friends?.[friend.id]?.points || 0;
+    expect(dailyRemaining(state, NOW).picnic).toBe(1);
+
+    const res = havePicnic(state, NOW);
+    expect(res.ok).toBe(true);
+    expect(res.message).toContain(friend.name);
+    expect(res.state.stamina).toBe(staminaBefore + 2);
+    expect(res.state.friends[friend.id].points).toBe(pointsBefore + 2);
+    expect(res.state.picnicDay).toBeTruthy();
+    expect(dailyRemaining(res.state, NOW).picnic).toBe(0);
+    expect(havePicnic(res.state, NOW).ok).toBe(false);
+    expect(havePicnic(res.state, NOW + DAY).ok).toBe(true);
+  });
+
+  it('体力满时野餐不浪费恢复量，好感仍增加且不超过上限', () => {
+    let state = createWorldState(NOW);
+    const friend = picnicFriendOf(NOW);
+    const full = state.stamina;
+    const res = havePicnic(state, NOW);
+    expect(res.ok).toBe(true);
+    expect(res.state.stamina).toBe(full);
+    expect(res.message).toContain('恢复 0 点体力');
+
+    const nearMax = createWorldState(NOW);
+    nearMax.friends = { [friend.id]: { points: 99, day: '' } };
+    const capped = havePicnic(nearMax, NOW);
+    expect(capped.state.friends[friend.id].points).toBe(100);
+    expect(capped.message).toContain('好感 +1');
+  });
+
+  it('野餐计入成就进度，并在读档后保留日期', () => {
+    const state = havePicnic(createWorldState(NOW), NOW).state;
+    expect(achievementsOf(state).find((a) => a.id === 'picnic').value).toBe(1);
+
+    const memory = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (memory.has(k) ? memory.get(k) : null),
+      setItem: (k, v) => memory.set(k, String(v)),
+      removeItem: (k) => memory.delete(k),
+    };
+    localStorage.setItem(WORLD_STORAGE_KEY, JSON.stringify(state));
+    const loaded = loadWorld(NOW);
+    expect(loaded.picnicDay).toBe(state.picnicDay);
+    expect(dailyRemaining(loaded, NOW).picnic).toBe(0);
+    localStorage.removeItem(WORLD_STORAGE_KEY);
+  });
+});
+
+describe('北部采石场 / 溪畔营地 / 林间秘境', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('采石场每天一次，产出可售石头，偶尔带铜矿', () => {
+    let state = createWorldState(NOW);
+    expect(dailyRemaining(state, NOW).quarry).toBe(1);
+    let copper = false;
+    const oldRandom = Math.random;
+    try {
+      Math.random = () => 0.1; // 触发铜矿分支
+      const res = quarryStone(state, NOW);
+      expect(res.ok).toBe(true);
+      expect(res.state.bag.quarry_stone).toBeGreaterThanOrEqual(2);
+      expect(res.state.bag.ore_copper).toBe(1);
+      copper = true;
+      expect(dailyRemaining(res.state, NOW).quarry).toBe(0);
+      expect(quarryStone(res.state, NOW).ok).toBe(false);
+      state = res.state;
+    } finally {
+      Math.random = oldRandom;
+    }
+    expect(copper).toBe(true);
+    expect(quarryStone(state, NOW + DAY).ok).toBe(true);
+    const listed = describeBag(state).find((item) => item.key === 'quarry_stone');
+    expect(listed).toMatchObject({ sellKind: 'quarry', sell: 6 });
+    const sold = sellQuarry(state, 'quarry_stone', 1);
+    expect(sold.ok).toBe(true);
+    expect(sold.state.coin).toBe(206);
+  });
+
+  it('营地只在夜间开放，每晚一次并恢复体力', () => {
+    expect(isCampNight(21)).toBe(true);
+    expect(isCampNight(3)).toBe(true);
+    expect(isCampNight(18)).toBe(true);
+    expect(isCampNight(5)).toBe(false);
+    expect(isCampNight(12)).toBe(false);
+
+    let state = createWorldState(NOW);
+    state = digMine(state, NOW).state;
+    state = digMine(state, NOW).state;
+    const before = state.stamina;
+    expect(campByFire(state, NOW, 12).ok).toBe(false);
+    const res = campByFire(state, NOW, 21);
+    expect(res.ok).toBe(true);
+    expect(res.state.stamina).toBe(Math.min(before + 3, 10));
+    expect(dailyRemaining(res.state, NOW).camp).toBe(0);
+    expect(campByFire(res.state, NOW + 60 * 1000, 21).ok).toBe(false);
+    expect(campByFire(res.state, NOW + DAY, 21).ok).toBe(true);
+  });
+
+  it('秘境每天一次，采到的稀有物件能卖钱并计入成就', () => {
+    let state = createWorldState(NOW);
+    expect(dailyRemaining(state, NOW).secret).toBe(1);
+    const oldRandom = Math.random;
+    try {
+      Math.random = () => 0.99; // 命中最后的星屑
+      const res = forageSecret(state, NOW);
+      expect(res.ok).toBe(true);
+      expect(res.message).toContain('星屑');
+      expect(res.state.bag.forage_starlight).toBe(1);
+      state = res.state;
+    } finally {
+      Math.random = oldRandom;
+    }
+    expect(dailyRemaining(state, NOW).secret).toBe(0);
+    expect(forageSecret(state, NOW).ok).toBe(false);
+    expect(forageSecret(state, NOW + DAY).ok).toBe(true);
+
+    const listed = describeBag(state).find((item) => item.key === 'forage_starlight');
+    expect(listed).toMatchObject({ sellKind: 'forage', sell: 160 });
+    const sold = sellForage(state, 'forage_starlight', 1);
+    expect(sold.ok).toBe(true);
+    expect(sold.state.coin).toBe(360);
+    expect(achievementsOf(state).find((a) => a.id === 'secret').value).toBe(1);
+  });
+
+  it('旧存档缺三处新字段时也能安全回退', () => {
+    const memory = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (memory.has(k) ? memory.get(k) : null),
+      setItem: (k, v) => memory.set(k, String(v)),
+      removeItem: (k) => memory.delete(k),
+    };
+    localStorage.setItem(WORLD_STORAGE_KEY, JSON.stringify({ version: 1, coin: 777, plots: [] }));
+    const loaded = loadWorld(NOW);
+    expect(loaded.coin).toBe(777);
+    expect(loaded.quarryDay).toBe('');
+    expect(loaded.campDay).toBe('');
+    expect(loaded.secretDay).toBe('');
+    localStorage.removeItem(WORLD_STORAGE_KEY);
   });
 });

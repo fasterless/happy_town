@@ -68,6 +68,11 @@ import {
   sellHoney,
   soakHotSpring,
   collectShoreFind,
+  havePicnic,
+  quarryStone,
+  sellQuarry,
+  campByFire,
+  forageSecret,
 } from './sim.js';
 import { createMineDungeon, dungeonTile, isDungeonWalkable, DUNGEON_WIDTH, DUNGEON_HEIGHT } from './mineDungeon.js';
 // 每格移动耗时（毫秒）。原来 180 偏快容易眩晕，放慢到 240 更从容。
@@ -172,8 +177,8 @@ function renderHud() {
   hudClock.textContent = `${`${hour}`.padStart(2, '0')}:${`${minute}`.padStart(2, '0')}`;
   if (hudDaily) {
     const r = dailyRemaining(state.world, Date.now());
-    hudDaily.textContent = `🎣${r.fish} 🌿${r.forage} 🐚${r.shore} 🍎${r.orchard} 🐄${r.ranch} 🍯${r.apiary} ⛏️${r.stamina} ♨️${r.spring}${r.boardDone ? '' : ' 📌'}${r.wished ? '' : ' 🌟'}`;
-    hudDaily.title = `今日剩余：钓鱼 ${r.fish} 次、采集 ${r.forage} 次、湖岸寻宝 ${r.shore} 处、果园 ${r.orchard} 棵、牧场 ${r.ranch} 只、蜂场 ${r.apiary} 箱、体力 ${r.stamina}、温泉 ${r.spring} 次${r.boardDone ? '，公告栏已完成' : '，公告栏待完成'}${r.wished ? '，喷泉已许愿' : '，喷泉可许愿'}`;
+    hudDaily.textContent = `🎣${r.fish} 🌿${r.forage} 🐚${r.shore} 🍎${r.orchard} 🐄${r.ranch} 🍯${r.apiary} ⛏️${r.stamina} ♨️${r.spring} 🧺${r.picnic} 🪨${r.quarry} 🔥${r.camp} ✨${r.secret}${r.boardDone ? '' : ' 📌'}${r.wished ? '' : ' 🌟'}`;
+    hudDaily.title = `今日剩余：钓鱼 ${r.fish} 次、采集 ${r.forage} 次、湖岸寻宝 ${r.shore} 处、果园 ${r.orchard} 棵、牧场 ${r.ranch} 只、蜂场 ${r.apiary} 箱、体力 ${r.stamina}、温泉 ${r.spring} 次、野餐 ${r.picnic} 次、采石 ${r.quarry} 次、烤火 ${r.camp} 次、秘境 ${r.secret} 次${r.boardDone ? '，公告栏已完成' : '，公告栏待完成'}${r.wished ? '，喷泉已许愿' : '，喷泉可许愿'}`;
   }
   syncHudHeight();
 }
@@ -697,6 +702,10 @@ function runSpot(spot) {
   if (spot.kind === 'ranch') return openRanch();
   if (spot.kind === 'apiary') return openApiary();
   if (spot.kind === 'spring') return apply(soakHotSpring(state.world, Date.now()), 'harvest');
+  if (spot.kind === 'picnic') return apply(havePicnic(state.world, Date.now()), 'harvest');
+  if (spot.kind === 'quarry') return apply(quarryStone(state.world, Date.now()), 'click');
+  if (spot.kind === 'camp') return apply(campByFire(state.world, Date.now(), gameHour()), 'harvest');
+  if (spot.kind === 'secret') return apply(forageSecret(state.world, Date.now()), 'harvest');
   if (spot.kind === 'talk') say('喷泉的水声很安静，广场上什么都不用做。');
   return undefined;
 }
@@ -870,7 +879,9 @@ function sellItem(item, amount) {
               ? sellRanch(state.world, item.sellId, amount)
               : kind === 'apiary'
                 ? sellHoney(state.world, item.sellId, amount)
-                : sellOre(state.world, item.sellId, amount);
+                : kind === 'quarry'
+                  ? sellQuarry(state.world, item.sellId, amount)
+                  : sellOre(state.world, item.sellId, amount);
   apply(result, 'coin');
   openStall(stallTitle); // 卖完按当前摊位标题刷新数量
 }

@@ -20,6 +20,10 @@ const COLORS = {
   greenhouse: ['#cfe8d1', '#dcf0db', '#c2ddc7'],
   pasture: ['#93c96a', '#9fd473', '#88bf60'],
   orchard: ['#a9c873', '#b4d17d', '#9fbd69'],
+  picnic: ['#b9d98a', '#c3e194', '#aecd80'],
+  quarry: ['#8d8275', '#9c9182', '#7e7468'],
+  camp: ['#b58f6a', '#c49a74', '#a8825f'],
+  secret: ['#5f6f8a', '#6b7c98', '#53627c'],
   observatory: ['#8999a0', '#96a5aa', '#7d8e95'],
   rock: ['#7c8683', '#8e9892', '#6f7a76'],
   forest: ['#3f7548', '#4a8150', '#376a44'],
@@ -218,6 +222,45 @@ function drawOrchardFloor(ctx, x, y, tx, ty) {
   if ((tx + ty) % 2 === 0) ctx.fillRect(x + 9, y + 18, 3, 3);
 }
 
+// 采石场：碎石坡上散着浅色石屑与凿痕。
+function drawQuarryFloor(ctx, x, y, tx, ty) {
+  tileRect(ctx, x, y, COLORS.quarry[(tx + ty) % COLORS.quarry.length]);
+  const v = hash(tx, ty, 81);
+  ctx.fillStyle = 'rgba(224, 216, 200, 0.42)';
+  ctx.fillRect(x + 5 + v * 8, y + 8, 5, 3);
+  ctx.fillStyle = 'rgba(70, 62, 54, 0.3)';
+  ctx.fillRect(x + 18, y + 20 + (v > 0.5 ? 2 : 0), 6, 2);
+}
+
+// 营地：踩实的土色地面，带几道篝火边的暖光条纹。
+function drawCampFloor(ctx, x, y, tx, ty) {
+  tileRect(ctx, x, y, COLORS.camp[(tx + ty) % COLORS.camp.length]);
+  ctx.fillStyle = 'rgba(120, 78, 40, 0.22)';
+  ctx.fillRect(x + 4, y + 12, TILE_W - 8, 2);
+  ctx.fillRect(x + 8, y + 22, TILE_W - 16, 2);
+}
+
+// 秘境林间空地：偏蓝的暮色草地，点缀会发光的微光点。
+function drawSecretFloor(ctx, x, y, tx, ty) {
+  tileRect(ctx, x, y, COLORS.secret[(tx + ty) % COLORS.secret.length]);
+  const v = hash(tx, ty, 91);
+  ctx.fillStyle = 'rgba(180, 220, 255, 0.35)';
+  ctx.fillRect(x + 7 + v * 10, y + 14, 3, 3);
+  if (v > 0.5) {
+    ctx.fillStyle = 'rgba(255, 238, 170, 0.5)';
+    ctx.fillRect(x + 20, y + 7, 2, 2);
+  }
+}
+
+// 野餐草坪：比草地更明亮，带一点修剪过的条纹与小花。
+function drawPicnicFloor(ctx, x, y, tx, ty) {
+  tileRect(ctx, x, y, COLORS.picnic[(tx + ty) % COLORS.picnic.length]);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.13)';
+  if (ty % 2 === 0) ctx.fillRect(x + 2, y + 6, TILE_W - 4, 9);
+  ctx.fillStyle = FLOWERS[Math.floor(hash(tx, ty, 71) * FLOWERS.length)];
+  if (hash(tx, ty, 72) > 0.62) ctx.fillRect(x + 8, y + 22, 3, 3);
+}
+
 function drawObservatoryFloor(ctx, x, y, tx, ty) {
   tileRect(ctx, x, y, COLORS.observatory[(tx + ty) % 3]);
   ctx.fillStyle = 'rgba(45, 59, 68, 0.42)';
@@ -266,7 +309,7 @@ function groundSprite(ground, tx, ty) {
   if (ground === 'farm') return (tx + ty) % 2 ? 'farm0' : 'farm1';
   if (ground === 'greenhouse') return 'green';
   if (ground === 'pasture') return 'pasture';
-  if (ground === 'orchard') return null;
+  if (ground === 'orchard' || ground === 'picnic' || ground === 'quarry' || ground === 'camp' || ground === 'secret') return null;
   if (ground === 'observatory') return 'observatory';
   if (ground === 'rock') return 'rock';
   if (ground === 'wall') return 'wall';
@@ -285,6 +328,10 @@ function drawTile(ctx, ground, x, y, tx, ty, grass, now) {
   else if (ground === 'greenhouse') drawGreenhouseFloor(ctx, x, y, tx, ty);
   else if (ground === 'pasture') drawPasture(ctx, x, y, tx, ty);
   else if (ground === 'orchard') drawOrchardFloor(ctx, x, y, tx, ty);
+  else if (ground === 'picnic') drawPicnicFloor(ctx, x, y, tx, ty);
+  else if (ground === 'quarry') drawQuarryFloor(ctx, x, y, tx, ty);
+  else if (ground === 'camp') drawCampFloor(ctx, x, y, tx, ty);
+  else if (ground === 'secret') drawSecretFloor(ctx, x, y, tx, ty);
   else if (ground === 'observatory') drawObservatoryFloor(ctx, x, y, tx, ty);
   else if (ground === 'rock') drawRock(ctx, x, y, tx, ty);
   else if (ground === 'forest') drawForestFloor(ctx, x, y, tx, ty);
@@ -491,6 +538,22 @@ function drawSpot(ctx, spot, x, y, now) {
     drawFishingPier(ctx, x, y, now, spot.name);
     return;
   }
+  if (spot.kind === 'picnic') {
+    drawPicnicSpot(ctx, x, y, now, spot.name);
+    return;
+  }
+  if (spot.kind === 'quarry') {
+    drawQuarrySpot(ctx, x, y, now, spot.name);
+    return;
+  }
+  if (spot.kind === 'camp') {
+    drawCampSpot(ctx, x, y, now, spot.name);
+    return;
+  }
+  if (spot.kind === 'secret') {
+    drawSecretSpot(ctx, x, y, now, spot.name);
+    return;
+  }
   const pulse = Math.floor(now / 450 + spot.tx + spot.ty) % 2;
   ctx.fillStyle = 'rgba(42, 55, 43, 0.25)';
   ctx.fillRect(x - 12, y + 9, 24, 5);
@@ -511,6 +574,122 @@ function drawSpot(ctx, spot, x, y, now) {
   ctx.fillRect(x - labelWidth / 2, y - 35, labelWidth, 13);
   ctx.fillStyle = '#fff7df';
   ctx.fillText(spot.name, x, y - 28);
+}
+
+// 地标通用标题牌，供几个新区域复用。
+function spotLabel(ctx, x, y, name, icon) {
+  ctx.font = '15px serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(icon, x, y - 25);
+  ctx.font = '10px Microsoft YaHei, sans-serif';
+  const w = Math.max(50, ctx.measureText(name).width + 10);
+  ctx.fillStyle = 'rgba(39, 54, 44, 0.84)';
+  ctx.fillRect(x - w / 2, y - 41, w, 14);
+  ctx.fillStyle = '#fff7df';
+  ctx.fillText(name, x, y - 34);
+}
+
+// 采石场：凿开的岩面与靠在一旁的镐子。
+function drawQuarrySpot(ctx, x, y, now, name) {
+  const pulse = Math.floor(now / 620) % 2;
+  ctx.fillStyle = 'rgba(40, 38, 34, 0.32)';
+  ctx.fillRect(x - 20, y + 9, 40, 5);
+  ctx.fillStyle = '#6f6a61';
+  ctx.fillRect(x - 17, y - 12, 34, 22);
+  ctx.fillStyle = '#9a9285';
+  ctx.fillRect(x - 13, y - 15, 26, 5);
+  ctx.fillStyle = '#514c46';
+  ctx.fillRect(x - 10, y - 4, 7, 8);
+  ctx.fillRect(x + 3, y + 1, 8, 5);
+  ctx.fillStyle = pulse ? '#e8d6a8' : '#cbb98e';
+  ctx.fillRect(x - 2, y - 7, 4, 4);
+  ctx.fillStyle = '#8a5a34';
+  ctx.fillRect(x + 13, y - 13, 2, 18);
+  ctx.fillStyle = '#bfc4c2';
+  ctx.fillRect(x + 9, y - 14, 9, 3);
+  spotLabel(ctx, x, y, name, '🪨');
+}
+
+// 溪畔营地：帐篷旁一堆会跳动的篝火，夜里更亮。
+function drawCampSpot(ctx, x, y, now, name) {
+  const t = now / 150;
+  const flicker = Math.floor(t) % 3;
+  ctx.fillStyle = 'rgba(40, 38, 34, 0.34)';
+  ctx.fillRect(x - 19, y + 9, 38, 5);
+  // 帐篷
+  ctx.fillStyle = '#c9744f';
+  ctx.beginPath();
+  ctx.moveTo(x - 17, y + 8);
+  ctx.lineTo(x - 6, y - 14);
+  ctx.lineTo(x + 3, y + 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#7d4531';
+  ctx.beginPath();
+  ctx.moveTo(x - 6, y - 14);
+  ctx.lineTo(x - 1, y + 8);
+  ctx.lineTo(x + 3, y + 8);
+  ctx.closePath();
+  ctx.fill();
+  // 柴堆
+  ctx.fillStyle = '#7a5230';
+  ctx.fillRect(x + 6, y + 3, 11, 3);
+  ctx.fillRect(x + 8, y + 6, 11, 3);
+  // 火焰
+  ctx.fillStyle = '#e8663c';
+  ctx.fillRect(x + 8, y - 3 - flicker, 7, 9 + flicker);
+  ctx.fillStyle = '#ffc95f';
+  ctx.fillRect(x + 10, y - 1 - flicker, 3, 6);
+  // 暖光晕
+  ctx.fillStyle = 'rgba(255, 190, 90, 0.16)';
+  ctx.beginPath();
+  ctx.arc(x + 11, y + 2, 13 + flicker, 0, Math.PI * 2);
+  ctx.fill();
+  spotLabel(ctx, x, y, name, '🏕️');
+}
+
+// 林间秘境：一小片发光的蘑菇圈与漂浮光点。
+function drawSecretSpot(ctx, x, y, now, name) {
+  const glow = Math.floor(now / 380 + 3) % 2;
+  ctx.fillStyle = 'rgba(30, 38, 60, 0.34)';
+  ctx.fillRect(x - 18, y + 9, 36, 5);
+  ctx.fillStyle = '#6fbfae';
+  ctx.fillRect(x - 11, y + 3, 9, 6);
+  ctx.fillStyle = '#a7e2d4';
+  ctx.fillRect(x - 12, y, 11, 4);
+  ctx.fillStyle = '#c98fd0';
+  ctx.fillRect(x + 3, y + 1, 8, 8);
+  ctx.fillStyle = '#e7b7e8';
+  ctx.fillRect(x + 2, y - 2, 10, 4);
+  ctx.fillStyle = glow ? '#fff3a8' : '#cfe8ff';
+  ctx.fillRect(x - 3, y - 9, 3, 3);
+  ctx.fillRect(x + 14, y - 5, 2, 2);
+  spotLabel(ctx, x, y, name, '✨');
+}
+
+function drawPicnicSpot(ctx, x, y, now, name) {
+  const pulse = Math.floor(now / 520) % 2;
+  ctx.fillStyle = 'rgba(42, 55, 43, 0.22)';
+  ctx.fillRect(x - 17, y + 9, 34, 5);
+  // 一张红白格野餐布上摆着篮子与热茶。
+  drawPicnicMat(ctx, x - 2, y);
+  ctx.fillStyle = '#8a5a34';
+  ctx.fillRect(x + 5, y - 5, 8, 6);
+  ctx.fillStyle = '#6f4526';
+  ctx.fillRect(x + 6, y - 8, 6, 3);
+  ctx.fillStyle = pulse ? '#f7d77e' : '#e8bd63';
+  ctx.fillRect(x - 8, y - 5, 4, 4);
+  ctx.font = '15px serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('🧺', x, y - 24);
+  ctx.font = '10px Microsoft YaHei, sans-serif';
+  const labelWidth = Math.max(52, ctx.measureText(name).width + 10);
+  ctx.fillStyle = 'rgba(39, 54, 44, 0.84)';
+  ctx.fillRect(x - labelWidth / 2, y - 40, labelWidth, 14);
+  ctx.fillStyle = '#fff7df';
+  ctx.fillText(name, x, y - 33);
 }
 
 function drawFishingPier(ctx, x, y, now, name) {
@@ -621,6 +800,35 @@ function drawHearts(ctx, cx, cy, hearts) {
 function propShadow(ctx, x, y, w) {
   ctx.fillStyle = 'rgba(30, 42, 32, 0.22)';
   ctx.fillRect(x - w / 2, y + 8, w, 4);
+}
+
+// 野餐垫：红白格子的方布，四角压着一小块，放在草坪上休息用。
+function drawPicnicMat(ctx, x, y) {
+  propShadow(ctx, x, y, 26);
+  ctx.fillStyle = '#f4e7c8';
+  ctx.fillRect(x - 13, y - 8, 26, 18);
+  ctx.fillStyle = '#c9635a';
+  for (let i = 0; i < 5; i += 1) {
+    if (i % 2 === 0) ctx.fillRect(x - 13 + i * 6, y - 8, 3, 18);
+    ctx.fillRect(x - 13, y - 8 + i * 4, 26, i % 2 === 0 ? 2 : 1);
+  }
+  ctx.fillStyle = '#8a5a34';
+  ctx.fillRect(x + 6, y - 4, 6, 5);
+  ctx.fillStyle = '#e8c15c';
+  ctx.fillRect(x + 7, y - 5, 4, 2);
+}
+
+// 遮阳伞：一根立杆撑起彩条纹伞面，给野餐的人遮阴。
+function drawParasol(ctx, x, y) {
+  propShadow(ctx, x, y, 30);
+  ctx.fillStyle = '#8a6a45';
+  ctx.fillRect(x - 1, y - 14, 3, 20);
+  ctx.fillStyle = '#d96b62';
+  ctx.fillRect(x - 14, y - 18, 28, 5);
+  ctx.fillStyle = '#f3e3c0';
+  ctx.fillRect(x - 9, y - 22, 18, 4);
+  ctx.fillStyle = '#e8c15c';
+  ctx.fillRect(x - 4, y - 25, 8, 3);
 }
 
 function drawBench(ctx, x, y) {
@@ -775,6 +983,8 @@ function drawProp(ctx, prop, x, y) {
     case 'fence': return drawFence(ctx, x, y);
     case 'haystack': return drawHaystack(ctx, x, y);
     case 'telescope': return drawTelescope(ctx, x, y);
+    case 'picnicMat': return drawPicnicMat(ctx, x, y);
+    case 'parasol': return drawParasol(ctx, x, y);
     default: return undefined;
   }
 }
