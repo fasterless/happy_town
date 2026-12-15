@@ -246,10 +246,12 @@ describe('邻居同行散步', () => {
 
   it("同季同行盖一枚季章，每个地点每个季节只盖一次", () => {
     const state = finishedState();
-    walkWithNeighbor(state, "grove", "npc_mayor");
+    // 用固定日期盖章，避免测试随真实季节漂移：夏季同行只盖一枚夏章。
+    const summer = new Date("2026-07-01");
+    walkWithNeighbor(state, "grove", "npc_mayor", summer);
     const stamped = state.explore.seasons.length;
     expect(stamped).toBe(1);
-    walkWithNeighbor(state, "grove", "npc_baker");
+    walkWithNeighbor(state, "grove", "npc_baker", summer);
     expect(state.explore.seasons).toHaveLength(1);
     const season = getWalkSeason(new Date("2026-01-15"));
     expect(recordSeasonWalk(state, "grove", new Date("2026-01-15")).seasonId).toBe(season.id);

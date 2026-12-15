@@ -129,7 +129,7 @@ export function getExploreWalkJournal(state, placeId = null) {
   return placeId ? walks.filter((walk) => walk.placeId === placeId) : walks;
 }
 
-export function walkWithNeighbor(state, placeId, friendId) {
+export function walkWithNeighbor(state, placeId, friendId, date = new Date()) {
   const place = getExplorePlace(placeId);
   if (!place) return { success: false, message: '没有这个散步地点' };
   if (state.wallet.level < place.level) return { success: false, message: `Lv.${place.level} 开放${place.name}` };
@@ -153,10 +153,10 @@ export function walkWithNeighbor(state, placeId, friendId) {
     friendName: friend.name,
     tier,
     line,
-    at: new Date().toISOString(),
+    at: date.toISOString(),
   };
   state.explore.walks.push(walk);
-  const season = recordSeasonWalk(state, placeId);
+  const season = recordSeasonWalk(state, placeId, date);
   logEvent(state, 'explore_walk');
   return { success: true, message: line, state, walk, season };
 }
