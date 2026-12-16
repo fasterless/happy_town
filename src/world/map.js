@@ -24,6 +24,7 @@ const TILES = {
   'c': 'quarry',
   'v': 'camp',
   'w': 'secret',
+  'b': 'flower',
 };
 
 function makeMap() {
@@ -105,6 +106,9 @@ function makeMap() {
 
   // A dedicated orchard sits beside the south lane, with clear rows for the fruit trees.
   fill(23, 25, 30, 29, 'q');
+
+  // A flower field tucked between the farm and the greenhouse lane.
+  fill(9, 22, 14, 23, 'b');
 
   // A fireside camp on the grass strip east of the bathhouse lane (keep the x31 road intact).
   fill(32, 29, 32, 31, 'v');
@@ -208,6 +212,7 @@ export const SPOTS = [
   { id: 'camp', name: '溪畔营地', kind: 'camp', tx: 32, ty: 30, icon: '🏕️' },
   { id: 'secretGrove', name: '林间秘境', kind: 'secret', tx: 35, ty: 20, icon: '✨' },
   { id: 'petCorner', name: '宠物角', kind: 'pet', tx: 12, ty: 20, icon: '🐾' },
+  { id: 'flowerField', name: '花田', kind: 'flower', tx: 11, ty: 22, icon: '🌼' },
   { id: 'pier', name: '湖畔', kind: 'fish', tx: 21, ty: 15, icon: '🎣' },
   { id: 'eastPier', name: '东岸钓鱼台', kind: 'fish', tx: 27, ty: 19, icon: '🎣' },
   { id: 'mine', name: '后山矿洞', kind: 'mine', tx: 12, ty: 4, icon: '⛏️' },
@@ -332,6 +337,9 @@ export const PROPS = [
   { type: 'shrub', tx: 32, ty: 6 }, { type: 'shrub', tx: 37, ty: 8 },
   { type: 'flowerbed', tx: 32, ty: 16 }, { type: 'signpost', tx: 36, ty: 20 },
   { type: 'bench', tx: 30, ty: 22 }, { type: 'pot', tx: 29, ty: 24 },
+  // 农田旁的花田：路牌、花圃与长椅（避开交互点 11,22）。
+  { type: 'signpost', tx: 9, ty: 22 }, { type: 'bench', tx: 14, ty: 22 },
+  { type: 'flowerbed', tx: 10, ty: 23 }, { type: 'pot', tx: 13, ty: 23 },
 ];
 
 // 装饰路灯：只用于渲染，夜里会亮起暖黄的灯光，不参与寻路与阻挡。

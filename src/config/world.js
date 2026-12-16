@@ -29,6 +29,15 @@ export const secretFinds = [
   { key: 'forage_starlight', name: '星屑', icon: '✨', weight: 6, min: 1, max: 1, sellPrice: 160, rare: true },
 ];
 
+// 农田与温室之间的花田：每天可采一束花，按权重出不同花种，可卖给货摊。
+// 背包 key 为 flower_<key>，出售走后花园的 sellKind='flower'。
+export const flowerFinds = [
+  { key: 'flower_daisy', name: '雏菊', icon: '🌼', weight: 40, min: 1, max: 3, sellPrice: 14 },
+  { key: 'flower_tulip', name: '郁金香', icon: '🌷', weight: 30, min: 1, max: 2, sellPrice: 22 },
+  { key: 'flower_sunflower', name: '向日葵', icon: '🌻', weight: 20, min: 1, max: 2, sellPrice: 30 },
+  { key: 'flower_lavender', name: '薰衣草', icon: '💜', weight: 10, min: 1, max: 1, sellPrice: 45 },
+];
+
 export const forageLoot = [
   { key: 'forage_berry', name: '野莓', icon: '🫐', weight: 38, min: 1, max: 2, sellPrice: 14 },
   { key: 'forage_herb', name: '香草', icon: '🌿', weight: 30, min: 1, max: 2, sellPrice: 11 },

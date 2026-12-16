@@ -74,6 +74,8 @@ import {
   sellQuarry,
   campByFire,
   forageSecret,
+  pickFlower,
+  sellFlower,
   adoptWorldPet,
   setActiveWorldPet,
   petWorldPet,
@@ -184,8 +186,8 @@ function renderHud() {
     const r = dailyRemaining(state.world, Date.now());
     const petInfo = activeWorldPet(state.world);
     const petIcon = petInfo ? ` ${petInfo.icon}${r.pet}` : '';
-    hudDaily.textContent = `🎣${r.fish} 🌿${r.forage} 🐚${r.shore} 🍎${r.orchard} 🐄${r.ranch} 🍯${r.apiary} ⛏️${r.stamina} ♨️${r.spring} 🧺${r.picnic} 🪨${r.quarry} 🔥${r.camp} ✨${r.secret}${petIcon}${r.boardDone ? '' : ' 📌'}${r.wished ? '' : ' 🌟'}`;
-    hudDaily.title = `今日剩余：钓鱼 ${r.fish} 次、采集 ${r.forage} 次、湖岸寻宝 ${r.shore} 处、果园 ${r.orchard} 棵、牧场 ${r.ranch} 只、蜂场 ${r.apiary} 箱、体力 ${r.stamina}、温泉 ${r.spring} 次、野餐 ${r.picnic} 次、采石 ${r.quarry} 次、烤火 ${r.camp} 次、秘境 ${r.secret} 次${petInfo ? `、抚摸宠物 ${r.pet} 次` : ''}${r.boardDone ? '，公告栏已完成' : '，公告栏待完成'}${r.wished ? '，喷泉已许愿' : '，喷泉可许愿'}`;
+    hudDaily.textContent = `🎣${r.fish} 🌿${r.forage} 🐚${r.shore} 🍎${r.orchard} 🐄${r.ranch} 🍯${r.apiary} ⛏️${r.stamina} ♨️${r.spring} 🧺${r.picnic} 🪨${r.quarry} 🔥${r.camp} ✨${r.secret} 🌼${r.flower}${petIcon}${r.boardDone ? '' : ' 📌'}${r.wished ? '' : ' 🌟'}`;
+    hudDaily.title = `今日剩余：钓鱼 ${r.fish} 次、采集 ${r.forage} 次、湖岸寻宝 ${r.shore} 处、果园 ${r.orchard} 棵、牧场 ${r.ranch} 只、蜂场 ${r.apiary} 箱、体力 ${r.stamina}、温泉 ${r.spring} 次、野餐 ${r.picnic} 次、采石 ${r.quarry} 次、烤火 ${r.camp} 次、秘境 ${r.secret} 次、花田 ${r.flower} 次${petInfo ? `、抚摸宠物 ${r.pet} 次` : ''}${r.boardDone ? '，公告栏已完成' : '，公告栏待完成'}${r.wished ? '，喷泉已许愿' : '，喷泉可许愿'}`;
   }
   syncHudHeight();
 }
@@ -765,6 +767,7 @@ function runSpot(spot) {
   if (spot.kind === 'quarry') return apply(quarryStone(state.world, Date.now()), 'click');
   if (spot.kind === 'camp') return apply(campByFire(state.world, Date.now(), gameHour()), 'harvest');
   if (spot.kind === 'secret') return apply(forageSecret(state.world, Date.now()), 'harvest');
+  if (spot.kind === 'flower') return apply(pickFlower(state.world, Date.now()), 'harvest');
   if (spot.kind === 'pet') return openPetCorner();
   if (spot.kind === 'talk') say('喷泉的水声很安静，广场上什么都不用做。');
   return undefined;
@@ -941,7 +944,9 @@ function sellItem(item, amount) {
                 ? sellHoney(state.world, item.sellId, amount)
                 : kind === 'quarry'
                   ? sellQuarry(state.world, item.sellId, amount)
-                  : sellOre(state.world, item.sellId, amount);
+                  : kind === 'flower'
+                    ? sellFlower(state.world, item.sellId, amount)
+                    : sellOre(state.world, item.sellId, amount);
   apply(result, 'coin');
   openStall(stallTitle); // 卖完按当前摊位标题刷新数量
 }

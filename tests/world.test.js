@@ -51,6 +51,8 @@ import {
   campByFire,
   isCampNight,
   forageSecret,
+  pickFlower,
+  sellFlower,
   sellForage,
   collectShoreFind,
   shoreReady,
@@ -920,6 +922,72 @@ describe('北部采石场 / 溪畔营地 / 林间秘境', () => {
     expect(loaded.quarryDay).toBe('');
     expect(loaded.campDay).toBe('');
     expect(loaded.secretDay).toBe('');
+    localStorage.removeItem(WORLD_STORAGE_KEY);
+  });
+});
+
+describe('花田', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('地图上有花田地形与可达地标，装饰不占交互点', () => {
+    for (let y = 22; y <= 23; y += 1) {
+      for (let x = 9; x <= 14; x += 1) {
+        expect(ROWS[y][x]).toBe('b');
+        expect(isBlocked(x, y)).toBe(false);
+      }
+    }
+    const spot = SPOTS.find((s) => s.id === 'flowerField');
+    expect(spot).toBeTruthy();
+    expect(spot.kind).toBe('flower');
+    expect(isBlocked(spot.tx, spot.ty)).toBe(false);
+    expect(findPath(SPAWN, spot, isBlocked).length).toBeGreaterThan(0);
+    expect(PROPS.some((p) => p.tx === spot.tx && p.ty === spot.ty)).toBe(false);
+  });
+
+  it('每天可采一次花，产出品种由日期固定，隔天恢复', () => {
+    let state = createWorldState(NOW);
+    expect(dailyRemaining(state, NOW).flower).toBe(1);
+    const res = pickFlower(state, NOW);
+    expect(res.ok).toBe(true);
+    expect(res.state.flowerDay).toBeTruthy();
+    state = res.state;
+    expect(dailyRemaining(state, NOW).flower).toBe(0);
+    expect(pickFlower(state, NOW).ok).toBe(false);
+    const flowerKeys = Object.keys(state.bag).filter((k) => k.startsWith('flower_'));
+    expect(flowerKeys.length).toBeGreaterThan(0);
+    // 同一天从零状态采两次，品种一致（确定性）
+    const again = pickFlower(createWorldState(NOW), NOW);
+    expect(Object.keys(again.state.bag).filter((k) => k.startsWith('flower_')).sort())
+      .toEqual(flowerKeys.sort());
+    expect(pickFlower(createWorldState(NOW + DAY), NOW + DAY).ok).toBe(true);
+  });
+
+  it('花能在货摊卖掉并计入成就', () => {
+    let state = pickFlower(createWorldState(NOW), NOW).state;
+    const key = Object.keys(state.bag).find((k) => k.startsWith('flower_'));
+    const item = describeBag(state).find((entry) => entry.key === key);
+    expect(item).toBeTruthy();
+    expect(item.sellKind).toBe('flower');
+    expect(item.sell).toBeGreaterThan(0);
+    const before = state.coin;
+    const sold = sellFlower(state, key, 1);
+    expect(sold.ok).toBe(true);
+    expect(sold.state.coin).toBe(before + item.sell);
+    expect(achievementsOf(state).find((a) => a.id === 'flower').value).toBe(1);
+    expect(sellFlower(state, 'flower_unknown', 1).ok).toBe(false);
+  });
+
+  it('旧存档缺 flowerDay 字段时安全回退', () => {
+    const memory = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (memory.has(k) ? memory.get(k) : null),
+      setItem: (k, v) => memory.set(k, String(v)),
+      removeItem: (k) => memory.delete(k),
+    };
+    localStorage.setItem(WORLD_STORAGE_KEY, JSON.stringify({ version: 1, coin: 555, plots: [] }));
+    const loaded = loadWorld(NOW);
+    expect(loaded.coin).toBe(555);
+    expect(loaded.flowerDay).toBe('');
     localStorage.removeItem(WORLD_STORAGE_KEY);
   });
 });

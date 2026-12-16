@@ -30,6 +30,7 @@ function normalize(saved, base) {
     quarryDay: typeof saved.quarryDay === 'string' ? saved.quarryDay : base.quarryDay,
     campDay: typeof saved.campDay === 'string' ? saved.campDay : base.campDay,
     secretDay: typeof saved.secretDay === 'string' ? saved.secretDay : base.secretDay,
+    flowerDay: typeof saved.flowerDay === 'string' ? saved.flowerDay : base.flowerDay,
     shore: saved.shore && typeof saved.shore === 'object' ? saved.shore : base.shore,
     pet: {
       active: typeof saved.pet?.active === 'string' ? saved.pet.active : null,

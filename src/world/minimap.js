@@ -22,6 +22,7 @@ const TERRAIN = {
   quarry: '#8d8275',
   camp: '#b58f6a',
   secret: '#5f6f8a',
+  flower: '#eaa9c4',
   observatory: '#8999a0',
   rock: '#8e9892',
   forest: '#3f7548',

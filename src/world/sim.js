@@ -15,7 +15,7 @@ import { FARM_PLOTS, ORCHARD_TREES, RANCH_ANIMALS, APIARY_HIVES, SHORE_TIDEPOOLS
 import {
   FORAGE_LIMIT_PER_DAY, boardRequests, forageLoot, orchardFruits, ranchAnimals, apiaryHoney, APIARY_YIELD, shoreFinds,
   PICNIC_RESTORE, PICNIC_FRIEND_POINTS, QUARRY_YIELD, QUARRY_STONE,
-  CAMP_RESTORE, CAMP_NIGHT_START, CAMP_NIGHT_END, secretFinds,
+  CAMP_RESTORE, CAMP_NIGHT_START, CAMP_NIGHT_END, secretFinds, flowerFinds,
 } from '../config/world.js';
 import { defaultFriends } from '../config/npcs.js';
 import { worldPets, PET_BOND_PER_DAY, PET_BOND_MAX, petStageLine } from '../config/petsWorld.js';
@@ -115,6 +115,7 @@ export function createWorldState(now = Date.now()) {
     quarryDay: '',
     campDay: '',
     secretDay: '',
+    flowerDay: '',
     pet: { active: null, bond: {}, day: '' },
     shore: {},
     crafting: null,
@@ -659,6 +660,51 @@ export function forageSecret(state, now) {
   return { ok: true, message: `在林间秘境找到${drop.name}×${amount}`, state: next };
 }
 
+/** 采花：每天一束，按权重出一到两三种花，日期决定品种不刷同一个。 */
+export function pickFlower(state, now) {
+  const day = dayKey(now);
+  if (state.flowerDay === day) return fail(state, '今天的花田已经采过了，明天再来');
+  const next = clone(state);
+  rollDaily(next, now);
+  const total = flowerFinds.reduce((sum, item) => sum + item.weight, 0);
+  // 每天固定两束（按日期确定性挑两朵），避免随机波动太大，也保证刷新不变。
+  const picked = [];
+  for (let round = 0; round < 2; round += 1) {
+    let roll = (stableHash(`${day}:${round}`) + round * 37) % total;
+    let drop = flowerFinds[flowerFinds.length - 1];
+    for (const item of flowerFinds) {
+      roll -= item.weight;
+      if (roll < 0) {
+        drop = item;
+        break;
+      }
+    }
+    picked.push(drop);
+  }
+  const summary = new Map();
+  for (const drop of picked) {
+    const amount = drop.min + Math.floor(Math.random() * (drop.max - drop.min + 1));
+    add(next, drop.key, amount);
+    summary.set(drop, (summary.get(drop) || 0) + amount);
+  }
+  bump(next, 'flowers');
+  next.flowerDay = day;
+  const text = [...summary.entries()].map(([drop, amount]) => `${drop.name}×${amount}`).join('、');
+  return { ok: true, message: `在花田采到${text}`, state: next };
+}
+
+/** 花田采来的花在货摊出售。 */
+export function sellFlower(state, key, amount) {
+  const item = flowerFinds.find((entry) => entry.key === key);
+  if (!item) return fail(state, '这个不能在货摊出售');
+  const next = clone(state);
+  if (!take(next, key, amount)) return fail(state, '背包里不够');
+  const earned = item.sellPrice * amount;
+  next.coin += earned;
+  bump(next, 'coinEarned', earned);
+  return { ok: true, message: `卖掉${item.name}，+${earned}金币`, state: next };
+}
+
 /** 领取宠物配置信息（UI 用），不带状态。 */
 export function worldPetInfo(id) {
   return worldPets.find((pet) => pet.id === id) || null;
@@ -902,6 +948,9 @@ function buildCatalog() {
   for (const item of secretFinds) {
     catalog.set(item.key, { name: item.name, icon: item.icon, sell: item.sellPrice, sellKind: 'forage', sellId: item.key });
   }
+  for (const item of flowerFinds) {
+    catalog.set(item.key, { name: item.name, icon: item.icon, sell: item.sellPrice, sellKind: 'flower', sellId: item.key });
+  }
   catalog.set(QUARRY_STONE.key, {
     name: QUARRY_STONE.name, icon: QUARRY_STONE.icon, sell: QUARRY_STONE.sellPrice,
     sellKind: 'quarry', sellId: QUARRY_STONE.key,
@@ -1041,6 +1090,7 @@ export function dailyRemaining(state, now) {
     quarry: state.quarryDay === day ? 0 : 1,
     camp: state.campDay === day ? 0 : 1,
     secret: state.secretDay === day ? 0 : 1,
+    flower: state.flowerDay === day ? 0 : 1,
     pet: state.pet?.active && state.pet.day !== day ? 1 : 0,
   };
 }
@@ -1081,6 +1131,7 @@ export function achievementsOf(state) {
     { id: 'camp', icon: '🏕️', name: '篝火夜话', goal: 10, value: s.camps || 0, desc: '在溪畔营地烤火 10 晚' },
     { id: 'secret', icon: '✨', name: '秘境寻踪', goal: 20, value: s.secrets || 0, desc: '探访林间秘境 20 次' },
     { id: 'pet', icon: '🐾', name: '贴心玩伴', goal: 30, value: s.petsPetted || 0, desc: '陪宠物玩耍 30 次' },
+    { id: 'flower', icon: '🌼', name: '花田采手', goal: 20, value: s.flowers || 0, desc: '在花田采花 20 次' },
   ];
   return defs.map((d) => ({ ...d, done: d.value >= d.goal }));
 }

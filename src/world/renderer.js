@@ -24,6 +24,7 @@ const COLORS = {
   quarry: ['#8d8275', '#9c9182', '#7e7468'],
   camp: ['#b58f6a', '#c49a74', '#a8825f'],
   secret: ['#5f6f8a', '#6b7c98', '#53627c'],
+  flower: ['#a8d07c', '#b6da88', '#9cc570'],
   observatory: ['#8999a0', '#96a5aa', '#7d8e95'],
   rock: ['#7c8683', '#8e9892', '#6f7a76'],
   forest: ['#3f7548', '#4a8150', '#376a44'],
@@ -252,6 +253,26 @@ function drawSecretFloor(ctx, x, y, tx, ty) {
   }
 }
 
+// 花田：一行行花垄，每格按位置换花色，远看就是一畦一畦的花。
+function drawFlowerFloor(ctx, x, y, tx, ty) {
+  tileRect(ctx, x, y, COLORS.flower[(tx + ty) % COLORS.flower.length]);
+  // 花垄的浅沟
+  ctx.fillStyle = 'rgba(78, 107, 60, 0.25)';
+  ctx.fillRect(x + 2, y + 14, TILE_W - 4, 2);
+  // 每格三丛小花，花色按格子与丛序错开
+  for (let i = 0; i < 3; i += 1) {
+    const r = hash(tx + i * 3, ty, 31 + i);
+    const fx = x + 5 + i * 9 + Math.floor(r * 3);
+    const fy = y + 7 + (i % 2) * 10 + Math.floor(hash(tx, ty + i, 41) * 3);
+    ctx.fillStyle = '#4f8347';
+    ctx.fillRect(fx, fy + 3, 2, 4);
+    ctx.fillStyle = FLOWERS[(i + tx + ty) % FLOWERS.length];
+    ctx.fillRect(fx - 1, fy, 4, 4);
+    ctx.fillStyle = '#fff3c4';
+    ctx.fillRect(fx, fy + 1, 2, 2);
+  }
+}
+
 // 野餐草坪：比草地更明亮，带一点修剪过的条纹与小花。
 function drawPicnicFloor(ctx, x, y, tx, ty) {
   tileRect(ctx, x, y, COLORS.picnic[(tx + ty) % COLORS.picnic.length]);
@@ -309,7 +330,7 @@ function groundSprite(ground, tx, ty) {
   if (ground === 'farm') return (tx + ty) % 2 ? 'farm0' : 'farm1';
   if (ground === 'greenhouse') return 'green';
   if (ground === 'pasture') return 'pasture';
-  if (ground === 'orchard' || ground === 'picnic' || ground === 'quarry' || ground === 'camp' || ground === 'secret') return null;
+  if (ground === 'orchard' || ground === 'picnic' || ground === 'quarry' || ground === 'camp' || ground === 'secret' || ground === 'flower') return null;
   if (ground === 'observatory') return 'observatory';
   if (ground === 'rock') return 'rock';
   if (ground === 'wall') return 'wall';
@@ -332,6 +353,7 @@ function drawTile(ctx, ground, x, y, tx, ty, grass, now) {
   else if (ground === 'quarry') drawQuarryFloor(ctx, x, y, tx, ty);
   else if (ground === 'camp') drawCampFloor(ctx, x, y, tx, ty);
   else if (ground === 'secret') drawSecretFloor(ctx, x, y, tx, ty);
+  else if (ground === 'flower') drawFlowerFloor(ctx, x, y, tx, ty);
   else if (ground === 'observatory') drawObservatoryFloor(ctx, x, y, tx, ty);
   else if (ground === 'rock') drawRock(ctx, x, y, tx, ty);
   else if (ground === 'forest') drawForestFloor(ctx, x, y, tx, ty);
@@ -554,6 +576,10 @@ function drawSpot(ctx, spot, x, y, now) {
     drawSecretSpot(ctx, x, y, now, spot.name);
     return;
   }
+  if (spot.kind === 'flower') {
+    drawFlowerSpot(ctx, x, y, now, spot.name);
+    return;
+  }
   const pulse = Math.floor(now / 450 + spot.tx + spot.ty) % 2;
   ctx.fillStyle = 'rgba(42, 55, 43, 0.25)';
   ctx.fillRect(x - 12, y + 9, 24, 5);
@@ -666,6 +692,39 @@ function drawSecretSpot(ctx, x, y, now, name) {
   ctx.fillRect(x - 3, y - 9, 3, 3);
   ctx.fillRect(x + 14, y - 5, 2, 2);
   spotLabel(ctx, x, y, name, '✨');
+}
+
+// 花田：一束扎好的花和洒在周围的小花瓣，随风轻轻摆动。
+function drawFlowerSpot(ctx, x, y, now, name) {
+  const sway = Math.round(Math.sin(now / 600) * 1.5);
+  ctx.fillStyle = 'rgba(60, 74, 44, 0.26)';
+  ctx.fillRect(x - 16, y + 9, 32, 5);
+  // 花束的茎与包扎
+  ctx.fillStyle = '#4f8347';
+  ctx.fillRect(x - 6 + sway, y - 6, 2, 12);
+  ctx.fillRect(x, y - 8, 2, 14);
+  ctx.fillRect(x + 6 + sway, y - 6, 2, 12);
+  ctx.fillStyle = '#e0b878';
+  ctx.fillRect(x - 6, y + 2, 13, 4);
+  // 三朵花
+  const blooms = [
+    [-6 + sway, y - 10, '#ef8fb0'],
+    [0, y - 13, '#f2d06b'],
+    [6 + sway, y - 10, '#d7a6ef'],
+  ];
+  for (const [bx, by, color] of blooms) {
+    ctx.fillStyle = color;
+    ctx.fillRect(bx - 3, by - 2, 6, 5);
+    ctx.fillStyle = '#fff3c4';
+    ctx.fillRect(bx - 1, by, 2, 2);
+  }
+  // 飘落的小花瓣
+  for (let i = 0; i < 3; i += 1) {
+    const t = now / 900 + i * 2.1;
+    ctx.fillStyle = FLOWERS[(i + 1) % FLOWERS.length];
+    ctx.fillRect(x + Math.round(Math.cos(t) * 17), y + Math.round(Math.sin(t * 1.4) * 6) - 4, 2, 2);
+  }
+  spotLabel(ctx, x, y, name, '🌼');
 }
 
 function drawPicnicSpot(ctx, x, y, now, name) {
