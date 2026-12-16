@@ -38,6 +38,17 @@ export const flowerFinds = [
   { key: 'flower_lavender', name: '薰衣草', icon: '💜', weight: 10, min: 1, max: 1, sellPrice: 45 },
 ];
 
+// 邻里送花：每位邻居各喜欢一种花，送对了好感更多；每天每位邻居只收一朵。
+export const friendFlowerGifts = {
+  npc_mayor: 'flower_sunflower',
+  npc_baker: 'flower_daisy',
+  npc_florist: 'flower_lavender',
+  npc_carpenter: 'flower_tulip',
+  npc_barista: 'flower_sunflower',
+};
+export const GIFT_BOND = 6;
+export const GIFT_FAVORITE_BOND = 12;
+
 export const forageLoot = [
   { key: 'forage_berry', name: '野莓', icon: '🫐', weight: 38, min: 1, max: 2, sellPrice: 14 },
   { key: 'forage_herb', name: '香草', icon: '🌿', weight: 30, min: 1, max: 2, sellPrice: 11 },

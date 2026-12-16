@@ -26,6 +26,7 @@ import {
   allCrops,
   weatherOf,
   talkFriend,
+  giftFlower,
   friendHearts,
   claimDailyBonus,
   dailyRemaining,
@@ -989,5 +990,86 @@ describe('花田', () => {
     expect(loaded.coin).toBe(555);
     expect(loaded.flowerDay).toBe('');
     localStorage.removeItem(WORLD_STORAGE_KEY);
+  });
+});
+
+describe('邻里送花', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const fresh = () => {
+    const state = createWorldState(NOW);
+    // 每种花放一朵，方便测试送花与喜好。
+    state.bag.flower_daisy = 1;
+    state.bag.flower_sunflower = 1;
+    state.bag.flower_lavender = 1;
+    return state;
+  };
+
+  it('送花消耗背包里的花并按喜好加好感', () => {
+    let state = fresh();
+    // 镇长最喜欢向日葵：+12
+    const fav = giftFlower(state, 'npc_mayor', 'flower_sunflower', NOW);
+    expect(fav.ok).toBe(true);
+    expect(fav.favorite).toBe(true);
+    expect(fav.gained).toBe(12);
+    expect(fav.state.friends.npc_mayor.points).toBe(12);
+    expect(fav.state.bag.flower_sunflower).toBeUndefined();
+    expect(fav.message).toContain('最喜欢');
+    // 面包师喜欢雏菊；送郁金香不是最爱 +6
+    state = fav.state;
+    state.bag.flower_tulip = 1;
+    const normal = giftFlower(state, 'npc_baker', 'flower_tulip', NOW);
+    expect(normal.ok).toBe(true);
+    expect(normal.favorite).toBe(false);
+    expect(normal.gained).toBe(6);
+    expect(normal.state.friends.npc_baker.points).toBe(6);
+  });
+
+  it('每天每位邻居只收一朵花，隔天恢复；背包没花不能送', () => {
+    const state = fresh();
+    const first = giftFlower(state, 'npc_florist', 'flower_lavender', NOW);
+    expect(first.ok).toBe(true);
+    expect(first.gained).toBe(12);
+    const again = giftFlower(first.state, 'npc_florist', 'flower_lavender', NOW);
+    expect(again.ok).toBe(false);
+    expect(again.message).toContain('今天已经收过');
+
+    // 隔天可再送（再给一朵薰衣草）
+    const nextDay = { ...first.state, bag: { ...first.state.bag, flower_lavender: 1 } };
+    const second = giftFlower(nextDay, 'npc_florist', 'flower_lavender', NOW + DAY);
+    expect(second.ok).toBe(true);
+    expect(second.state.friends.npc_florist.points).toBe(24);
+
+    const empty = createWorldState(NOW);
+    const noFlower = giftFlower(empty, 'npc_mayor', 'flower_daisy', NOW);
+    expect(noFlower.ok).toBe(false);
+    expect(noFlower.message).toContain('背包里没有');
+  });
+
+  it('未知花/未知邻居被拒绝，好感满时不消耗花，计入成就', () => {
+    const state = fresh();
+    expect(giftFlower(state, 'npc_unknown', 'flower_daisy', NOW).ok).toBe(false);
+    expect(giftFlower(state, 'npc_mayor', 'not_a_flower', NOW).ok).toBe(false);
+
+    const full = fresh();
+    full.friends = { npc_mayor: { points: 100, day: '' } };
+    const maxed = giftFlower(full, 'npc_mayor', 'flower_daisy', NOW);
+    expect(maxed.ok).toBe(false);
+    expect(maxed.message).toContain('满');
+    expect(full.bag.flower_daisy).toBe(1);
+
+    const sent = giftFlower(state, 'npc_mayor', 'flower_daisy', NOW).state;
+    expect(achievementsOf(sent).find((a) => a.id === 'gift').value).toBe(1);
+  });
+
+  it('每日好友状态（day/giftDay）与聊天互不干扰', () => {
+    let state = createWorldState(NOW);
+    state.bag.flower_daisy = 1;
+    state = talkFriend(state, 'npc_baker', NOW).state;
+    state = giftFlower(state, 'npc_baker', 'flower_daisy', NOW).state;
+    expect(state.friends.npc_baker.points).toBe(5 + 12);
+    // 同一天再聊仍不加，但状态保留 giftDay
+    const talkedAgain = talkFriend(state, 'npc_baker', NOW);
+    expect(talkedAgain.gained).toBe(0);
+    expect(talkedAgain.state.friends.npc_baker.points).toBe(17);
   });
 });

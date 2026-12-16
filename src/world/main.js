@@ -22,7 +22,7 @@ import { getCurrentSeasonalEvent } from '../config/seasons.js';
 import { greenhouseCrops } from '../config/greenhouse.js';
 import { craftingRecipes } from '../config/crafting.js';
 import { dishes } from '../config/dishes.js';
-import { ranchAnimals } from '../config/world.js';
+import { ranchAnimals, friendFlowerGifts, GIFT_BOND, GIFT_FAVORITE_BOND } from '../config/world.js';
 import { worldPets } from '../config/petsWorld.js';
 import {
   seedList,
@@ -54,6 +54,7 @@ import {
   weatherOf,
   claimDailyBonus,
   talkFriend,
+  giftFlower,
   friendHearts,
   dailyRemaining,
   allDailiesDone,
@@ -611,7 +612,7 @@ function nearbyAction() {
   const spot = nearestSpot();
   if (spot && spot.kind !== 'npc') return { label: spot.name, tx: spot.tx, ty: spot.ty };
   const npc = nearbyNpc(state.npcs, state.player.tx, state.player.ty);
-  if (npc) return { label: `和 ${npc.name} 聊天`, tx: npc.tx, ty: npc.ty };
+  if (npc) return { label: `和 ${npc.name} 互动`, tx: npc.tx, ty: npc.ty };
   if (spot && spot.kind === 'npc') return { label: spot.name, tx: spot.tx, ty: spot.ty };
   return null;
 }
@@ -785,6 +786,35 @@ function talkTo(npc) {
   dialogue.textContent = `${npc.avatar} ${npc.name} ${heartStr}${gain}：${dialogueOf(npc.id, Date.now(), res.points)}`;
 }
 
+// 邻居互动面板：聊天（每日首次 +5）或送一朵花（每日一朵，喜欢的花好感更多）。
+function openNeighbor(npc) {
+  const rec = state.world.friends?.[npc.id] || { points: 0, day: '' };
+  const hearts = friendHearts(rec.points || 0);
+  const heartStr = hearts > 0 ? '❤'.repeat(hearts) : '♡';
+  const day = dayKeyToday();
+  const buttons = [{
+    label: rec.day === day ? '💬 聊聊天（今天已经聊过啦）' : '💬 聊聊天（好感 +5）',
+    run: () => { panel.hidden = true; talkTo(npc); },
+  }];
+  const flowers = describeBag(state.world).filter((item) => item.key.startsWith('flower_'));
+  for (const item of flowers) {
+    const favorite = friendFlowerGifts[npc.id] === item.key;
+    const gain = favorite ? GIFT_FAVORITE_BOND : GIFT_BOND;
+    const gifted = rec.giftDay === day;
+    buttons.push({
+      label: `${item.icon} 送一朵${item.name}${favorite ? '（TA 最喜欢）' : ''} — 好感 +${gain}${gifted ? '（今天已送过）' : ''}`,
+      run: () => { apply(giftFlower(state.world, npc.id, item.key, Date.now()), 'coin'); openNeighbor(npc); },
+    });
+  }
+  if (!flowers.length) {
+    buttons.push({
+      label: '🌸 背包里还没有花（去农田旁的花田采几朵吧）',
+      run: () => { panel.hidden = true; say('去农田旁的花田采些花，再送给邻居吧'); },
+    });
+  }
+  openPanel(`${npc.avatar} ${npc.name} ${heartStr}`, buttons);
+}
+
 function interact() {
   // 钓鱼小游戏进行中：行动键 = 收杆。
   if (state.fishing) return lockFishing();
@@ -808,9 +838,9 @@ function interact() {
   const spot = nearestSpot();
   if (spot && spot.kind !== 'npc') return runSpot(spot);
 
-  // 3) 正在镇上走动的邻居：聊天并涨好感。
+  // 3) 正在镇上走动的邻居：互动面板（聊天 / 送花）。
   const npc = nearbyNpc(state.npcs, state.player.tx, state.player.ty);
-  if (npc) return talkTo(npc);
+  if (npc) return openNeighbor(npc);
 
   // 4) 店门口：主人多半在外面逛。
   if (spot && spot.kind === 'npc') {

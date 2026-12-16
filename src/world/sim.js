@@ -16,6 +16,7 @@ import {
   FORAGE_LIMIT_PER_DAY, boardRequests, forageLoot, orchardFruits, ranchAnimals, apiaryHoney, APIARY_YIELD, shoreFinds,
   PICNIC_RESTORE, PICNIC_FRIEND_POINTS, QUARRY_YIELD, QUARRY_STONE,
   CAMP_RESTORE, CAMP_NIGHT_START, CAMP_NIGHT_END, secretFinds, flowerFinds,
+  friendFlowerGifts, GIFT_BOND, GIFT_FAVORITE_BOND,
 } from '../config/world.js';
 import { defaultFriends } from '../config/npcs.js';
 import { worldPets, PET_BOND_PER_DAY, PET_BOND_MAX, petStageLine } from '../config/petsWorld.js';
@@ -1015,6 +1016,36 @@ export function talkFriend(state, npcId, now) {
   return { ok: true, gained, points: rec.points, state: next };
 }
 
+/**
+ * 给邻居送一朵花：消耗背包里的一朵花，每天每位邻居只收一次。
+ * 送中邻居喜欢的花（friendFlowerGifts）好感加得更多；好感已满时不收花。
+ */
+export function giftFlower(state, npcId, flowerKey, now) {
+  const friend = defaultFriends.find((entry) => entry.id === npcId);
+  if (!friend) return fail(state, '没有这位邻居');
+  const flower = flowerFinds.find((entry) => entry.key === flowerKey);
+  if (!flower) return fail(state, '这朵花不能送人');
+  const next = clone(state);
+  if (!next.friends) next.friends = {};
+  const rec = { ...(next.friends[npcId] || { points: 0, day: '' }) };
+  const day = dayKey(now);
+  if (rec.points >= FRIEND_MAX) return fail(state, `${friend.name}和你的好感已经满啦`);
+  if (rec.giftDay === day) return fail(state, `${friend.name}今天已经收过你的花了，明天再送吧`);
+  if (!take(next, flowerKey, 1)) return fail(state, `背包里没有${flower.name}`);
+
+  const favorite = friendFlowerGifts[npcId] === flowerKey;
+  const gained = Math.min(favorite ? GIFT_FAVORITE_BOND : GIFT_BOND, FRIEND_MAX - rec.points);
+  rec.points = Math.min(FRIEND_MAX, rec.points + (favorite ? GIFT_FAVORITE_BOND : GIFT_BOND));
+  rec.giftDay = day;
+  next.friends[npcId] = rec;
+  if (gained > 0) bump(next, 'gifts');
+
+  const line = favorite
+    ? `${friend.name}收到${flower.icon}${flower.name}眼睛一亮：「这正是我最喜欢的花！」好感 +${gained}`
+    : `${friend.name}笑着收下了${flower.icon}${flower.name}，好感 +${gained}`;
+  return { ok: true, message: line, gained, favorite, state: next };
+}
+
 /** 好感度 → 0~5 颗心 */
 export function friendHearts(points) {
   return Math.max(0, Math.min(5, Math.floor((points || 0) / 20)));
@@ -1132,6 +1163,7 @@ export function achievementsOf(state) {
     { id: 'secret', icon: '✨', name: '秘境寻踪', goal: 20, value: s.secrets || 0, desc: '探访林间秘境 20 次' },
     { id: 'pet', icon: '🐾', name: '贴心玩伴', goal: 30, value: s.petsPetted || 0, desc: '陪宠物玩耍 30 次' },
     { id: 'flower', icon: '🌼', name: '花田采手', goal: 20, value: s.flowers || 0, desc: '在花田采花 20 次' },
+    { id: 'gift', icon: '💐', name: '送花使者', goal: 15, value: s.gifts || 0, desc: '给邻居送花 15 次' },
   ];
   return defs.map((d) => ({ ...d, done: d.value >= d.goal }));
 }
