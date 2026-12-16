@@ -1037,6 +1037,7 @@ export function giftFlower(state, npcId, flowerKey, now) {
   const gained = Math.min(favorite ? GIFT_FAVORITE_BOND : GIFT_BOND, FRIEND_MAX - rec.points);
   rec.points = Math.min(FRIEND_MAX, rec.points + (favorite ? GIFT_FAVORITE_BOND : GIFT_BOND));
   rec.giftDay = day;
+  rec.gifts = (rec.gifts || 0) + 1;
   next.friends[npcId] = rec;
   if (gained > 0) bump(next, 'gifts');
 
@@ -1044,6 +1045,27 @@ export function giftFlower(state, npcId, flowerKey, now) {
     ? `${friend.name}收到${flower.icon}${flower.name}眼睛一亮：「这正是我最喜欢的花！」好感 +${gained}`
     : `${friend.name}笑着收下了${flower.icon}${flower.name}，好感 +${gained}`;
   return { ok: true, message: line, gained, favorite, state: next };
+}
+
+/**
+ * 送花排行榜：收到花最多的邻居排前面（同数按好感高者在前），
+ * 只给收到过花的邻居「上榜」。返回按名次排好的数组，不写状态。
+ */
+export function giftLeaderboard(state) {
+  const friends = state.friends || {};
+  return defaultFriends
+    .map((friend) => {
+      const rec = friends[friend.id] || {};
+      return {
+        id: friend.id,
+        name: friend.name,
+        avatar: friend.avatar,
+        gifts: rec.gifts || 0,
+        points: rec.points || 0,
+      };
+    })
+    .filter((entry) => entry.gifts > 0)
+    .sort((a, b) => b.gifts - a.gifts || b.points - a.points);
 }
 
 /** 好感度 → 0~5 颗心 */

@@ -27,6 +27,7 @@ import {
   weatherOf,
   talkFriend,
   giftFlower,
+  giftLeaderboard,
   friendHearts,
   claimDailyBonus,
   dailyRemaining,
@@ -1071,5 +1072,50 @@ describe('邻里送花', () => {
     const talkedAgain = talkFriend(state, 'npc_baker', NOW);
     expect(talkedAgain.gained).toBe(0);
     expect(talkedAgain.state.friends.npc_baker.points).toBe(17);
+  });
+});
+
+describe('送花排行榜', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const fresh = () => createWorldState(NOW);
+
+  it('还没人收到花时榜单为空', () => {
+    expect(giftLeaderboard(fresh())).toEqual([]);
+    const talked = talkFriend(fresh(), 'npc_mayor', NOW).state;
+    expect(giftLeaderboard(talked)).toEqual([]);
+  });
+
+  it('收到过花的邻居按花数排名，同数按好感高者在前', () => {
+    let state = fresh();
+    // 面包师 2 朵（1 天 1 朵，第二天再送）；镇长 1 朵
+    state = { ...state, bag: { ...state.bag, flower_daisy: 1 } };
+    state = giftFlower(state, 'npc_baker', 'flower_daisy', NOW).state;
+    state = { ...state, bag: { ...state.bag, flower_daisy: 1 } };
+    state = giftFlower(state, 'npc_baker', 'flower_daisy', NOW + DAY).state;
+    state = { ...state, bag: { ...state.bag, flower_sunflower: 1 } };
+    state = giftFlower(state, 'npc_mayor', 'flower_sunflower', NOW).state;
+
+    const board = giftLeaderboard(state);
+    expect(board.map((r) => r.id)).toEqual(['npc_baker', 'npc_mayor']);
+    expect(board[0]).toMatchObject({ gifts: 2, points: 24, name: '麦香面包师' });
+    expect(board[1]).toMatchObject({ gifts: 1, points: 12, name: '林镇长' });
+    // 未收到花的邻居不上榜
+    expect(board.some((r) => r.id === 'npc_barista')).toBe(false);
+  });
+
+  it('同花数时好感高的排前面，旧存档缺花数按 0 处理', () => {
+    let state = fresh();
+    state = { ...state, bag: { ...state.bag, flower_daisy: 1 } };
+    state = giftFlower(state, 'npc_baker', 'flower_daisy', NOW).state;
+    state = { ...state, bag: { ...state.bag, flower_tulip: 1 } };
+    state = giftFlower(state, 'npc_carpenter', 'flower_tulip', NOW).state;
+    // 两位各 1 朵，但面包师好感 12 > 木工 6
+    const board = giftLeaderboard(state);
+    expect(board.map((r) => r.id)).toEqual(['npc_baker', 'npc_carpenter']);
+
+    // 旧档 friends 只有 points/day，没有 gifts 字段：不会上榜也不报错
+    const old = fresh();
+    old.friends = { npc_mayor: { points: 30, day: '' } };
+    expect(giftLeaderboard(old)).toEqual([]);
   });
 });

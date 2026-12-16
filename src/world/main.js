@@ -55,6 +55,7 @@ import {
   claimDailyBonus,
   talkFriend,
   giftFlower,
+  giftLeaderboard,
   friendHearts,
   dailyRemaining,
   allDailiesDone,
@@ -812,6 +813,10 @@ function openNeighbor(npc) {
       run: () => { panel.hidden = true; say('去农田旁的花田采些花，再送给邻居吧'); },
     });
   }
+  buttons.push({
+    label: '💐 看看送花排行榜',
+    run: () => openGiftBoard(),
+  });
   openPanel(`${npc.avatar} ${npc.name} ${heartStr}`, buttons);
 }
 
@@ -1167,6 +1172,39 @@ function openAchievements() {
   panel.appendChild(close);
 }
 
+// 送花排行榜：按收到的花数排名，只列收到过花的邻居；头像/名字来自配置，用 textContent 渲染。
+function openGiftBoard() {
+  const rows = giftLeaderboard(state.world);
+  panel.hidden = false;
+  panel.innerHTML = '';
+  const heading = document.createElement('h3');
+  heading.textContent = '送花排行榜 💐';
+  panel.appendChild(heading);
+  if (!rows.length) {
+    const empty = document.createElement('div');
+    empty.className = 'ach-row';
+    empty.innerHTML = '<b>还没有邻居收到花</b><small>去花田采些花，送给邻居吧</small>';
+    panel.appendChild(empty);
+  }
+  rows.forEach((row, index) => {
+    const item = document.createElement('div');
+    item.className = 'ach-row';
+    const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `${index + 1}.`;
+    const title = document.createElement('b');
+    title.textContent = `${medal} ${row.avatar} ${row.name} — 收到 ${row.gifts} 朵花`;
+    const sub = document.createElement('small');
+    sub.textContent = `好感 ${row.points}/100`;
+    item.appendChild(title);
+    item.appendChild(sub);
+    panel.appendChild(item);
+  });
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '关闭';
+  close.addEventListener('click', () => { panel.hidden = true; });
+  panel.appendChild(close);
+}
+
 function toggleBag() {
   if (!bagPanel.hidden) {
     bagPanel.hidden = true;
@@ -1199,6 +1237,8 @@ if (helpOverlay) {
 
 const achButton = document.getElementById('achButton');
 if (achButton) achButton.addEventListener('click', openAchievements);
+const giftBoardButton = document.getElementById('giftBoardButton');
+if (giftBoardButton) giftBoardButton.addEventListener('click', openGiftBoard);
 
 // ---- 音效开关：静音 → 低 → 中 → 高 四档循环 ----
 const soundButton = document.getElementById('soundButton');
@@ -1261,6 +1301,7 @@ window.addEventListener('keydown', (event) => {
   if (event.key === 'n' || event.key === 'N') cycleSound();
   if (event.key === 'b' || event.key === 'B') toggleBag();
   if (event.key === 'c' || event.key === 'C') openAchievements();
+  if (event.key === 'g' || event.key === 'G') openGiftBoard();
   if (event.key === 'h' || event.key === 'H' || event.key === '?') openHelp();
   if (event.key === 'm' || event.key === 'M') {
     if (mapOpen) closeMap();
