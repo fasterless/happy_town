@@ -15,7 +15,7 @@ import { renderFrame } from './renderer.js';
 import { drawTerrain, drawMarkers } from './minimap.js';
 import { createInput } from './input.js';
 import { startLoop } from './loop.js';
-import { playTone } from './audio.js';
+import { playTone, getVolume, isMuted, setMuted, setVolume } from './audio.js';
 import { createNpcs, stepNpcs, nearbyNpc, dialogueOf } from './npc.js';
 import { loadWorld, saveWorld } from './save.js';
 import { getCurrentSeasonalEvent } from '../config/seasons.js';
@@ -23,6 +23,7 @@ import { greenhouseCrops } from '../config/greenhouse.js';
 import { craftingRecipes } from '../config/crafting.js';
 import { dishes } from '../config/dishes.js';
 import { ranchAnimals } from '../config/world.js';
+import { worldPets } from '../config/petsWorld.js';
 import {
   seedList,
   allCrops,
@@ -73,6 +74,10 @@ import {
   sellQuarry,
   campByFire,
   forageSecret,
+  adoptWorldPet,
+  setActiveWorldPet,
+  petWorldPet,
+  activeWorldPet,
 } from './sim.js';
 import { createMineDungeon, dungeonTile, isDungeonWalkable, DUNGEON_WIDTH, DUNGEON_HEIGHT } from './mineDungeon.js';
 // 每格移动耗时（毫秒）。原来 180 偏快容易眩晕，放慢到 240 更从容。
@@ -177,8 +182,10 @@ function renderHud() {
   hudClock.textContent = `${`${hour}`.padStart(2, '0')}:${`${minute}`.padStart(2, '0')}`;
   if (hudDaily) {
     const r = dailyRemaining(state.world, Date.now());
-    hudDaily.textContent = `🎣${r.fish} 🌿${r.forage} 🐚${r.shore} 🍎${r.orchard} 🐄${r.ranch} 🍯${r.apiary} ⛏️${r.stamina} ♨️${r.spring} 🧺${r.picnic} 🪨${r.quarry} 🔥${r.camp} ✨${r.secret}${r.boardDone ? '' : ' 📌'}${r.wished ? '' : ' 🌟'}`;
-    hudDaily.title = `今日剩余：钓鱼 ${r.fish} 次、采集 ${r.forage} 次、湖岸寻宝 ${r.shore} 处、果园 ${r.orchard} 棵、牧场 ${r.ranch} 只、蜂场 ${r.apiary} 箱、体力 ${r.stamina}、温泉 ${r.spring} 次、野餐 ${r.picnic} 次、采石 ${r.quarry} 次、烤火 ${r.camp} 次、秘境 ${r.secret} 次${r.boardDone ? '，公告栏已完成' : '，公告栏待完成'}${r.wished ? '，喷泉已许愿' : '，喷泉可许愿'}`;
+    const petInfo = activeWorldPet(state.world);
+    const petIcon = petInfo ? ` ${petInfo.icon}${r.pet}` : '';
+    hudDaily.textContent = `🎣${r.fish} 🌿${r.forage} 🐚${r.shore} 🍎${r.orchard} 🐄${r.ranch} 🍯${r.apiary} ⛏️${r.stamina} ♨️${r.spring} 🧺${r.picnic} 🪨${r.quarry} 🔥${r.camp} ✨${r.secret}${petIcon}${r.boardDone ? '' : ' 📌'}${r.wished ? '' : ' 🌟'}`;
+    hudDaily.title = `今日剩余：钓鱼 ${r.fish} 次、采集 ${r.forage} 次、湖岸寻宝 ${r.shore} 处、果园 ${r.orchard} 棵、牧场 ${r.ranch} 只、蜂场 ${r.apiary} 箱、体力 ${r.stamina}、温泉 ${r.spring} 次、野餐 ${r.picnic} 次、采石 ${r.quarry} 次、烤火 ${r.camp} 次、秘境 ${r.secret} 次${petInfo ? `、抚摸宠物 ${r.pet} 次` : ''}${r.boardDone ? '，公告栏已完成' : '，公告栏待完成'}${r.wished ? '，喷泉已许愿' : '，喷泉可许愿'}`;
   }
   syncHudHeight();
 }
@@ -468,6 +475,7 @@ function render() {
     player: { rx: state.render.x, ry: state.render.y, facing: state.facing },
     npcs: state.npcs,
     world: state.world,
+    pet: activeWorldPet(state.world),
     seasonId: event ? event.id : '',
     now: state.clock,
     hour: gameHour(),
@@ -584,20 +592,36 @@ function openPanel(title, buttons) {
 // 触屏设备用「行动」按钮，桌面提示按 E。
 const isTouch = window.matchMedia('(pointer: coarse)').matches;
 
-// 附近能做的第一件事（用于行动提示）。优先级和 interact 保持一致。
-function nearbyLabel() {
-  if (nearestPlot(FARM_PLOTS) >= 0) return '耕种 / 收获';
-  if (nearestPlot(GREENHOUSE_PLOTS) >= 0) return '温室';
-  if (nearestOrchard() >= 0) return '果园摘果';
-  if (nearestAnimal() >= 0) return '照料动物';
-  if (nearestHive() >= 0) return '收取蜂蜜';
-  if (nearestShorePool() >= 0) return '湖岸拾贝';
+// 附近能做的第一件事及其坐标（用于行动提示）。优先级和 interact 保持一致。
+function nearbyAction() {
+  const i = nearestPlot(FARM_PLOTS);
+  if (i >= 0) return { label: '耕种 / 收获', ...FARM_PLOTS[i] };
+  const g = nearestPlot(GREENHOUSE_PLOTS);
+  if (g >= 0) return { label: '温室', ...GREENHOUSE_PLOTS[g] };
+  const tree = nearestOrchard();
+  if (tree >= 0) return { label: '果园摘果', ...ORCHARD_TREES[tree] };
+  const beast = nearestAnimal();
+  if (beast >= 0) return { label: '照料动物', ...RANCH_ANIMALS[beast] };
+  const hive = nearestHive();
+  if (hive >= 0) return { label: '收取蜂蜜', ...APIARY_HIVES[hive] };
+  const pool = nearestShorePool();
+  if (pool >= 0) return { label: '湖岸拾贝', ...SHORE_TIDEPOOLS[pool] };
   const spot = nearestSpot();
-  if (spot && spot.kind !== 'npc') return spot.name;
+  if (spot && spot.kind !== 'npc') return { label: spot.name, tx: spot.tx, ty: spot.ty };
   const npc = nearbyNpc(state.npcs, state.player.tx, state.player.ty);
-  if (npc) return `和 ${npc.name} 聊天`;
-  if (spot && spot.kind === 'npc') return spot.name;
-  return '';
+  if (npc) return { label: `和 ${npc.name} 聊天`, tx: npc.tx, ty: npc.ty };
+  if (spot && spot.kind === 'npc') return { label: spot.name, tx: spot.tx, ty: spot.ty };
+  return null;
+}
+
+// 从玩家指向目标的简易箭头；同格时不显示。
+function directionArrow(action) {
+  if (!action || action.tx == null) return '';
+  const dx = action.tx - state.player.tx;
+  const dy = action.ty - state.player.ty;
+  if (dx === 0 && dy === 0) return '';
+  if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? '→' : '←';
+  return dy > 0 ? '↓' : '↑';
 }
 
 function updateActionHint() {
@@ -606,13 +630,14 @@ function updateActionHint() {
     actionHint.hidden = true;
     return;
   }
-  const label = nearbyLabel();
-  if (!label) {
+  const action = nearbyAction();
+  if (!action) {
     actionHint.hidden = true;
     return;
   }
+  const arrow = directionArrow(action);
   actionHint.hidden = false;
-  actionHint.textContent = `${isTouch ? '点「行动」' : '按 E'}：${label}`;
+  actionHint.textContent = `${isTouch ? '点「行动」' : '按 E'}：${arrow ? `${arrow} ` : ''}${action.label}`;
 }
 
 function openWish() {
@@ -683,6 +708,40 @@ function openApiary() {
   openPanel('林间蜂场 🍯', buttons);
 }
 
+// 宠物角：列出可领养的宠物与已领养的跟随状态，抚摸当天一次。
+function openPetCorner() {
+  const day = dayKeyToday();
+  const bond = state.world.pet?.bond || {};
+  const active = state.world.pet?.active;
+  const buttons = [];
+  for (const pet of worldPets) {
+    const owned = bond[pet.id] != null;
+    if (!owned) {
+      buttons.push({
+        label: `${pet.icon} 领养 ${pet.name}（${pet.price} 金币）`,
+        run: () => { apply(adoptWorldPet(state.world, pet.id), 'coin'); openPetCorner(); },
+      });
+    } else {
+      const isActive = active === pet.id;
+      buttons.push({
+        label: isActive ? `✅ ${pet.name} 正跟着你（亲密 ${bond[pet.id]}）` : `🐾 让 ${pet.name} 跟随（亲密 ${bond[pet.id]}）`,
+        run: () => { apply(setActiveWorldPet(state.world, pet.id), 'click'); openPetCorner(); },
+      });
+    }
+  }
+  if (active) {
+    buttons.push({
+      label: state.world.pet.day === day ? '今天已经陪宠物玩过了' : '💕 抚摸当前宠物（每天一次）',
+      run: () => { apply(petWorldPet(state.world, Date.now()), 'harvest'); openPetCorner(); },
+    });
+    buttons.push({
+      label: '让宠物先去旁边玩',
+      run: () => { apply(setActiveWorldPet(state.world, null), 'click'); openPetCorner(); },
+    });
+  }
+  openPanel('宠物角 🐾', buttons);
+}
+
 function runSpot(spot) {
   if (spot.kind === 'sell') return openStall(spot.name);
   if (spot.kind === 'board') return openBoard(spot.name);
@@ -706,6 +765,7 @@ function runSpot(spot) {
   if (spot.kind === 'quarry') return apply(quarryStone(state.world, Date.now()), 'click');
   if (spot.kind === 'camp') return apply(campByFire(state.world, Date.now(), gameHour()), 'harvest');
   if (spot.kind === 'secret') return apply(forageSecret(state.world, Date.now()), 'harvest');
+  if (spot.kind === 'pet') return openPetCorner();
   if (spot.kind === 'talk') say('喷泉的水声很安静，广场上什么都不用做。');
   return undefined;
 }
@@ -1105,6 +1165,29 @@ if (helpOverlay) {
 const achButton = document.getElementById('achButton');
 if (achButton) achButton.addEventListener('click', openAchievements);
 
+// ---- 音效开关：静音 → 低 → 中 → 高 四档循环 ----
+const soundButton = document.getElementById('soundButton');
+const SOUND_LEVELS = [0, 0.3, 0.6, 1];
+function cycleSound() {
+  const current = isMuted() ? 0 : getVolume();
+  let idx = SOUND_LEVELS.findIndex((v) => Math.abs(v - current) < 0.05);
+  if (idx < 0) idx = 2;
+  const next = SOUND_LEVELS[(idx + 1) % SOUND_LEVELS.length];
+  setVolume(next);
+  setMuted(next === 0);
+  if (soundButton) {
+    soundButton.textContent = next === 0 ? '🔇' : next <= 0.3 ? '🔈' : next <= 0.6 ? '🔉' : '🔊';
+    soundButton.title = `音效（N）：${next === 0 ? '静音' : `音量 ${Math.round(next * 100)}%`}`;
+  }
+  playTone('click');
+}
+if (soundButton) {
+  setVolume(getVolume());
+  setMuted(isMuted());
+  soundButton.textContent = isMuted() || getVolume() <= 0 ? '🔇' : getVolume() <= 0.3 ? '🔈' : getVolume() <= 0.6 ? '🔉' : '🔊';
+  soundButton.addEventListener('click', cycleSound);
+}
+
 // 点对话框任意处即可收起（手机上没有 Esc）。
 dialogue.addEventListener('click', () => { dialogue.hidden = true; });
 
@@ -1140,6 +1223,7 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     interact();
   }
+  if (event.key === 'n' || event.key === 'N') cycleSound();
   if (event.key === 'b' || event.key === 'B') toggleBag();
   if (event.key === 'c' || event.key === 'C') openAchievements();
   if (event.key === 'h' || event.key === 'H' || event.key === '?') openHelp();

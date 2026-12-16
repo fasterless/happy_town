@@ -18,6 +18,7 @@ import {
   CAMP_RESTORE, CAMP_NIGHT_START, CAMP_NIGHT_END, secretFinds,
 } from '../config/world.js';
 import { defaultFriends } from '../config/npcs.js';
+import { worldPets, PET_BOND_PER_DAY, PET_BOND_MAX, petStageLine } from '../config/petsWorld.js';
 
 // 鱼类表与 src/systems/fishing.js 的 fishes 一致。
 // 不直接 import 那个文件：它会把整个 systems 层拖进来。
@@ -35,6 +36,9 @@ const BAIT_PRICE = 5;
 // 生长超过 10 分钟的作物，在像素版里封顶到 10 分钟，否则一茬要等一小时。
 const MAX_GROW_MS = 10 * 60 * 1000;
 const STARTING_COIN = 200;
+
+// 世界存档结构版本：新增字段时加一，并在 world/save.js 的迁移链里补一条。
+export const WORLD_STATE_VERSION = 2;
 // 每天首次进入小镇领的登录金币，给日常玩法一点稳定的现金流。
 const DAILY_BONUS = 60;
 
@@ -98,7 +102,7 @@ export function skyViewOf(hour, seasonId, weather) {
 
 export function createWorldState(now = Date.now()) {
   return {
-    version: 1,
+    version: WORLD_STATE_VERSION,
     coin: STARTING_COIN,
     bag: {},
     plots: FARM_PLOTS.map(() => ({ cropId: 0, plantedAt: 0, watered: false })),
@@ -111,6 +115,7 @@ export function createWorldState(now = Date.now()) {
     quarryDay: '',
     campDay: '',
     secretDay: '',
+    pet: { active: null, bond: {}, day: '' },
     shore: {},
     crafting: null,
     pickLevel: 1,
@@ -189,6 +194,7 @@ function clone(state) {
     ranch: { ...(state.ranch || {}) },
     apiary: { ...(state.apiary || {}) },
     shore: { ...(state.shore || {}) },
+    pet: { ...(state.pet || { active: null, bond: {}, day: '' }), bond: { ...(state.pet?.bond || {}) } },
     crafting: state.crafting ? { ...state.crafting } : null,
     cafeServed: [...state.cafeServed],
     friends: { ...(state.friends || {}) },
@@ -653,6 +659,65 @@ export function forageSecret(state, now) {
   return { ok: true, message: `在林间秘境找到${drop.name}×${amount}`, state: next };
 }
 
+/** 领取宠物配置信息（UI 用），不带状态。 */
+export function worldPetInfo(id) {
+  return worldPets.find((pet) => pet.id === id) || null;
+}
+
+/** 领养宠物：花钱买下并立即设为跟随。已领养的不能再买。 */
+export function adoptWorldPet(state, petId) {
+  const pet = worldPets.find((entry) => entry.id === petId);
+  if (!pet) return fail(state, '没有这只宠物');
+  const owned = state.pet?.bond || {};
+  if (owned[petId] != null) return fail(state, `${pet.name}已经跟着你了`);
+  if (state.coin < pet.price) return fail(state, `金币不够，领养${pet.name}要 ${pet.price} 金币`);
+  const next = clone(state);
+  next.coin -= pet.price;
+  if (!next.pet) next.pet = { active: null, bond: {}, day: '' };
+  next.pet.bond[petId] = 0;
+  next.pet.active = petId;
+  bump(next, 'petsAdopted');
+  return { ok: true, message: `领养了${pet.name}！${pet.hello}`, state: next };
+}
+
+/** 切换当前跟随的宠物。 */
+export function setActiveWorldPet(state, petId) {
+  if (petId !== null && !(state.pet?.bond || {})[petId] && (state.pet?.bond || {})[petId] !== 0) {
+    return fail(state, '你还没有领养这只宠物');
+  }
+  const next = clone(state);
+  next.pet.active = petId;
+  if (petId === null) return { ok: true, message: '让宠物先去旁边玩一会儿', state: next };
+  const pet = worldPets.find((entry) => entry.id === petId);
+  return { ok: true, message: `${pet.name}跑到了你脚边`, state: next };
+}
+
+/** 抚摸当前宠物：每天一次，涨亲密并说一句随亲密变化的话。 */
+export function petWorldPet(state, now) {
+  const id = state.pet?.active;
+  const pet = worldPets.find((entry) => entry.id === id);
+  if (!pet) return fail(state, '先去宠物角领养一只宠物吧');
+  const day = dayKey(now);
+  if (state.pet.day === day) return fail(state, `今天已经陪${pet.name}玩过了，明天再来`);
+  const next = clone(state);
+  const bond = Math.min(PET_BOND_MAX, (next.pet.bond[id] || 0) + PET_BOND_PER_DAY);
+  next.pet.bond[id] = bond;
+  next.pet.day = day;
+  bump(next, 'petsPetted');
+  return {
+    ok: true,
+    message: `${pet.name}：${petStageLine(pet, bond)}（亲密 ${bond}/${PET_BOND_MAX}）`,
+    state: next,
+  };
+}
+
+/** 当前宠物的展示信息（渲染/面板共用）。 */
+export function activeWorldPet(state) {
+  const id = state.pet?.active;
+  const pet = worldPets.find((entry) => entry.id === id);
+  return pet ? { ...pet, bond: state.pet.bond[id] || 0 } : null;
+}
+
 export function upgradePick(state) {
   const next = clone(state);
   if (isMaxPick(next.pickLevel)) return fail(state, '镐子已经满级');
@@ -976,6 +1041,7 @@ export function dailyRemaining(state, now) {
     quarry: state.quarryDay === day ? 0 : 1,
     camp: state.campDay === day ? 0 : 1,
     secret: state.secretDay === day ? 0 : 1,
+    pet: state.pet?.active && state.pet.day !== day ? 1 : 0,
   };
 }
 
@@ -1014,6 +1080,7 @@ export function achievementsOf(state) {
     { id: 'quarry', icon: '🪨', name: '采石能手', goal: 20, value: s.quarry || 0, desc: '在北坡采石 20 次' },
     { id: 'camp', icon: '🏕️', name: '篝火夜话', goal: 10, value: s.camps || 0, desc: '在溪畔营地烤火 10 晚' },
     { id: 'secret', icon: '✨', name: '秘境寻踪', goal: 20, value: s.secrets || 0, desc: '探访林间秘境 20 次' },
+    { id: 'pet', icon: '🐾', name: '贴心玩伴', goal: 30, value: s.petsPetted || 0, desc: '陪宠物玩耍 30 次' },
   ];
   return defs.map((d) => ({ ...d, done: d.value >= d.goal }));
 }

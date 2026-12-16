@@ -207,6 +207,7 @@ export const SPOTS = [
   { id: 'quarry', name: '北坡采石场', kind: 'quarry', tx: 21, ty: 3, icon: '🪨' },
   { id: 'camp', name: '溪畔营地', kind: 'camp', tx: 32, ty: 30, icon: '🏕️' },
   { id: 'secretGrove', name: '林间秘境', kind: 'secret', tx: 35, ty: 20, icon: '✨' },
+  { id: 'petCorner', name: '宠物角', kind: 'pet', tx: 12, ty: 20, icon: '🐾' },
   { id: 'pier', name: '湖畔', kind: 'fish', tx: 21, ty: 15, icon: '🎣' },
   { id: 'eastPier', name: '东岸钓鱼台', kind: 'fish', tx: 27, ty: 19, icon: '🎣' },
   { id: 'mine', name: '后山矿洞', kind: 'mine', tx: 12, ty: 4, icon: '⛏️' },

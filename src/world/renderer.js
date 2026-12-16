@@ -803,6 +803,44 @@ function propShadow(ctx, x, y, w) {
 }
 
 // 野餐垫：红白格子的方布，四角压着一小块，放在草坪上休息用。
+// 跟随玩家的小宠物：一只会随走动轻轻跳动的像素小动物。
+function drawWorldPet(ctx, x, y, pet, now, facing = 'down') {
+  const bob = Math.round(Math.sin(now / 220) * 2);
+  const py = y + bob;
+  ctx.fillStyle = 'rgba(30, 40, 32, 0.24)';
+  ctx.fillRect(x - 8, y + 10, 16, 4);
+  // 身体与头
+  ctx.fillStyle = pet.color;
+  ctx.fillRect(x - 7, py - 4, 14, 12);
+  ctx.fillRect(x - 5, py - 11, 10, 9);
+  // 耳朵（按宠物种类换形状）
+  ctx.fillStyle = pet.color;
+  if (pet.id === 'bunny') {
+    ctx.fillRect(x - 5, py - 18, 3, 8);
+    ctx.fillRect(x + 2, py - 18, 3, 8);
+  } else if (pet.id === 'cat') {
+    ctx.fillRect(x - 6, py - 14, 3, 4);
+    ctx.fillRect(x + 3, py - 14, 3, 4);
+  } else {
+    ctx.fillRect(x - 6, py - 14, 4, 4);
+    ctx.fillRect(x + 2, py - 14, 4, 4);
+  }
+  // 眼睛朝移动方向偏一点
+  const ex = facing === 'left' ? x - 3 : facing === 'right' ? x + 2 : x - 1;
+  ctx.fillStyle = '#2b2420';
+  ctx.fillRect(ex, py - 8, 2, 2);
+  ctx.fillRect(ex + 4, py - 8, 2, 2);
+  ctx.fillStyle = '#3a2b24';
+  ctx.fillRect(x - 1, py - 5, 2, 2);
+  // 亲密高时头顶冒一颗心
+  if (pet.bond >= 50 && Math.floor(now / 700) % 2 === 0) {
+    ctx.fillStyle = '#ef8fa8';
+    ctx.fillRect(x - 4, py - 24, 3, 3);
+    ctx.fillRect(x + 1, py - 24, 3, 3);
+    ctx.fillRect(x - 2, py - 21, 3, 3);
+  }
+}
+
 function drawPicnicMat(ctx, x, y) {
   propShadow(ctx, x, y, 26);
   ctx.fillStyle = '#f4e7c8';
@@ -1240,7 +1278,7 @@ function ensureGroundCanvas(seasonId) {
 
 /** 画一整帧。 */
 export function renderFrame(ctx, view) {
-  const { width, height, player, npcs, world, seasonId, now, weather } = view;
+  const { width, height, player, npcs, world, seasonId, now, weather, pet } = view;
   const cameraOffsetY = view.cameraY ?? 34;
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, width, height);
@@ -1388,6 +1426,13 @@ export function renderFrame(ctx, view) {
       drawPerson(ctx, x, y, '#cf716d', actor.avatar, actor.name, actor.facing);
     }
     if (actor.kind === 'npc' && actor.hearts > 0) drawHearts(ctx, x, y, actor.hearts);
+  }
+
+  // 宠物跟在玩家斜后方，和角色同一套坐标与遮挡关系。
+  if (pet) {
+    const px = (player.rx + 0.72) * TILE_W + cameraX;
+    const py = (player.ry + 0.62) * TILE_H + cameraY;
+    drawWorldPet(ctx, px, py, pet, now, player.facing);
   }
 
   // 昼夜滤镜：午夜最暗、正午最亮（view.hour 是 0~24 的游戏小时）。
