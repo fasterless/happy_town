@@ -29,6 +29,7 @@ import {
   giftFlower,
   giftLeaderboard,
   friendBondFull,
+  giftBlockNote,
   friendHearts,
   claimDailyBonus,
   dailyRemaining,
@@ -1189,5 +1190,37 @@ describe('好感满送花提示', () => {
     const second = giftFlower(state, 'npc_mayor', 'flower_daisy', NOW + 24 * 60 * 60 * 1000);
     expect(second.ok).toBe(false);
     expect(second.state.bag.flower_daisy).toBe(1);
+  });
+});
+
+describe('送花区不可点提示', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const withFlower = () => {
+    const state = createWorldState(NOW);
+    state.bag.flower_daisy = 1;
+    return state;
+  };
+
+  it('能送花时没有提示，可以正常摆送花按钮', () => {
+    expect(giftBlockNote(withFlower(), 'npc_mayor', true, NOW)).toBe('');
+  });
+
+  it('今天已送过时返回不可点提示，隔天恢复', () => {
+    let state = withFlower();
+    state = giftFlower(state, 'npc_mayor', 'flower_daisy', NOW).state;
+    // 隔天再给一朵，验证提示只当天有效
+    state = { ...state, bag: { ...state.bag, flower_daisy: 1 } };
+    const note = giftBlockNote(state, 'npc_mayor', true, NOW);
+    expect(note).toContain('今天已经给林镇长送过花');
+    expect(note).toContain('花还在背包里');
+    expect(giftBlockNote(state, 'npc_mayor', true, NOW + DAY)).toBe('');
+  });
+
+  it('好感满优先级高于今天已送过，背包没花也有提示', () => {
+    const state = withFlower();
+    state.friends = { npc_mayor: { points: 100, day: '', giftDay: '' } };
+    expect(giftBlockNote(state, 'npc_mayor', true, NOW)).toContain('好感已经满啦');
+    const noFlower = createWorldState(NOW);
+    expect(giftBlockNote(noFlower, 'npc_mayor', false, NOW)).toContain('背包里还没有花');
   });
 });

@@ -1004,6 +1004,25 @@ export function friendBondFull(state, npcId) {
   return (state.friends?.[npcId]?.points || 0) >= FRIEND_MAX;
 }
 
+/**
+ * 邻居互动面板里「送花区」的不可点提示：有阻挡原因就返回文案，能送花返回空串。
+ * 优先级：好感满 > 今天已送过 > 背包没花。
+ */
+export function giftBlockNote(state, npcId, hasFlowers, now) {
+  const friend = defaultFriends.find((entry) => entry.id === npcId);
+  const name = friend?.name || '这位邻居';
+  const keep = hasFlowers ? '花还在背包里，留着或去货摊卖掉吧' : '';
+  if (friendBondFull(state, npcId)) {
+    return `💐 和${name}的好感已经满啦，TA 暂时不收花了${keep ? `（${keep}）` : ''}`;
+  }
+  const rec = state.friends?.[npcId] || {};
+  if (rec.giftDay === dayKey(now)) {
+    return `🌼 今天已经给${name}送过花了，明天再来吧${keep ? `（${keep}）` : ''}`;
+  }
+  if (!hasFlowers) return '🌸 背包里还没有花，去农田旁的花田采几朵吧';
+  return '';
+}
+
 /** 和邻居聊天：每位邻居每天首次聊天 +5 好感（封顶 100）。 */
 export function talkFriend(state, npcId, now) {
   const next = clone(state);
