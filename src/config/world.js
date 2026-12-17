@@ -49,6 +49,9 @@ export const friendFlowerGifts = {
 export const GIFT_BOND = 6;
 export const GIFT_FAVORITE_BOND = 12;
 
+// 送花里程碑：累计送出这么多朵花时弹一次窗提醒（整数步进，自然不重复）。
+export const GIFT_MILESTONES = [3, 5, 10, 20];
+
 export const forageLoot = [
   { key: 'forage_berry', name: '野莓', icon: '🫐', weight: 38, min: 1, max: 2, sellPrice: 14 },
   { key: 'forage_herb', name: '香草', icon: '🌿', weight: 30, min: 1, max: 2, sellPrice: 11 },

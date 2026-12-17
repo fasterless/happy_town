@@ -16,7 +16,7 @@ import {
   FORAGE_LIMIT_PER_DAY, boardRequests, forageLoot, orchardFruits, ranchAnimals, apiaryHoney, APIARY_YIELD, shoreFinds,
   PICNIC_RESTORE, PICNIC_FRIEND_POINTS, QUARRY_YIELD, QUARRY_STONE,
   CAMP_RESTORE, CAMP_NIGHT_START, CAMP_NIGHT_END, secretFinds, flowerFinds,
-  friendFlowerGifts, GIFT_BOND, GIFT_FAVORITE_BOND,
+  friendFlowerGifts, GIFT_BOND, GIFT_FAVORITE_BOND, GIFT_MILESTONES,
 } from '../config/world.js';
 import { defaultFriends } from '../config/npcs.js';
 import { worldPets, PET_BOND_PER_DAY, PET_BOND_MAX, petStageLine } from '../config/petsWorld.js';
@@ -1044,7 +1044,9 @@ export function giftFlower(state, npcId, flowerKey, now) {
   const line = favorite
     ? `${friend.name}收到${flower.icon}${flower.name}眼睛一亮：「这正是我最喜欢的花！」好感 +${gained}`
     : `${friend.name}笑着收下了${flower.icon}${flower.name}，好感 +${gained}`;
-  return { ok: true, message: line, gained, favorite, state: next };
+  const totalGifts = next.stats?.gifts || 0;
+  const milestone = GIFT_MILESTONES.includes(totalGifts) ? totalGifts : 0;
+  return { ok: true, message: line, gained, favorite, milestone, state: next };
 }
 
 /**

@@ -444,3 +444,37 @@ html, body {
   font-size: 15px;
   cursor: pointer;
 }
+
+/* 送花里程碑弹窗 */
+#giftMilestoneOverlay:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(18, 22, 18, 0.72);
+  padding: 16px;
+}
+.milestone-frame {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 24px 22px 20px;
+  max-width: min(400px, 92vw);
+  text-align: center;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+.milestone-icon { font-size: 46px; line-height: 1; margin-bottom: 10px; }
+.milestone-frame h2 { margin: 0 0 8px; font-size: 19px; }
+.milestone-frame p { margin: 0 0 18px; line-height: 1.7; font-size: 14px; white-space: pre-wrap; }
+.milestone-frame button {
+  width: 100%;
+  border: none;
+  border-radius: 10px;
+  background: var(--green);
+  color: #fff;
+  padding: 12px;
+  font-size: 15px;
+  cursor: pointer;
+}

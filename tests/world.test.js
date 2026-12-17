@@ -65,6 +65,7 @@ import { loadWorld, WORLD_STORAGE_KEY } from '../src/world/save.js';
 import { dialogueOf, stepNpcs, createNpcs } from '../src/world/npc.js';
 import { mineLoot } from '../src/config/mine.js';
 import { craftingRecipes } from '../src/config/crafting.js';
+import { GIFT_MILESTONES } from '../src/config/world.js';
 
 const NOW = new Date('2026-09-24T08:00:00').getTime();
 
@@ -1117,5 +1118,39 @@ describe('送花排行榜', () => {
     const old = fresh();
     old.friends = { npc_mayor: { points: 30, day: '' } };
     expect(giftLeaderboard(old)).toEqual([]);
+  });
+});
+
+describe('送花里程碑提醒', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('累计送花到达 3/5/10/20 朵时返回里程碑，其余时候为 0', () => {
+    let state = createWorldState(NOW);
+    const hits = [];
+    // 五位邻居轮着送，好感不会先满，也能验证是累计计数。
+    const ids = ['npc_mayor', 'npc_baker', 'npc_florist', 'npc_carpenter', 'npc_barista'];
+    for (let i = 1; i <= 20; i += 1) {
+      const day = NOW + i * DAY;
+      state = { ...state, bag: { ...state.bag, flower_daisy: 1 } };
+      const res = giftFlower(state, ids[i % 5], 'flower_daisy', day);
+      expect(res.ok).toBe(true);
+      if (GIFT_MILESTONES.includes(i)) {
+        expect(res.milestone).toBe(i);
+        hits.push(res.milestone);
+      } else {
+        expect(res.milestone).toBe(0);
+      }
+      state = res.state;
+    }
+    expect(GIFT_MILESTONES).toEqual([3, 5, 10, 20]);
+    expect(hits).toEqual([3, 5, 10, 20]);
+  });
+
+  it('失败的送花（没花/已收过）不计入里程碑也不触发', () => {
+    const state = createWorldState(NOW);
+    const res = giftFlower(state, 'npc_mayor', 'flower_daisy', NOW);
+    expect(res.ok).toBe(false);
+    expect(res.milestone).toBeUndefined();
+    expect(state.stats.gifts || 0).toBe(0);
   });
 });

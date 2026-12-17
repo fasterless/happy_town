@@ -108,6 +108,10 @@ const mineDungeonTitle = document.getElementById('mineDungeonTitle');
 const mineDungeonInfo = document.getElementById('mineDungeonInfo');
 const mineDungeonGrid = document.getElementById('mineDungeonGrid');
 const mineDungeonActions = document.getElementById('mineDungeonActions');
+const giftMilestoneOverlay = document.getElementById('giftMilestoneOverlay');
+const milestoneTitle = document.getElementById('milestoneTitle');
+const milestoneText = document.getElementById('milestoneText');
+const milestoneClose = document.getElementById('milestoneClose');
 let mineDungeon = null;
 
 // 昼夜时钟从早上 8:00 起步，之后按现实时间推进（DAY_LEN_MS 一整天）。
@@ -804,7 +808,16 @@ function openNeighbor(npc) {
     const gifted = rec.giftDay === day;
     buttons.push({
       label: `${item.icon} 送一朵${item.name}${favorite ? '（TA 最喜欢）' : ''} — 好感 +${gain}${gifted ? '（今天已送过）' : ''}`,
-      run: () => { apply(giftFlower(state.world, npc.id, item.key, Date.now()), 'coin'); openNeighbor(npc); },
+      run: () => {
+        const res = giftFlower(state.world, npc.id, item.key, Date.now());
+        apply(res, 'coin');
+        if (res.ok && res.milestone) {
+          panel.hidden = true;
+          showGiftMilestone(npc, res.milestone);
+        } else {
+          openNeighbor(npc);
+        }
+      },
     });
   }
   if (!flowers.length) {
@@ -818,6 +831,27 @@ function openNeighbor(npc) {
     run: () => openGiftBoard(),
   });
   openPanel(`${npc.avatar} ${npc.name} ${heartStr}`, buttons);
+}
+
+// 送花里程碑弹窗：某位邻居累计收到的花到达阈值时弹一次（里程碑在 sim 里判定）。
+function showGiftMilestone(npc, milestone) {
+  if (!giftMilestoneOverlay) return;
+  if (milestoneTitle) milestoneTitle.textContent = `💐 累计送出 ${milestone} 朵花啦！`;
+  const flavor = milestone >= 20
+    ? '花海都装进了这一方小镇，大家都把你的名字记在了心里最暖的地方。'
+    : milestone >= 10
+      ? '小镇的窗台快摆不下了，大家说过年要把这份热闹分给整条街。'
+      : milestone >= 5
+        ? `花瓶里换上了新水，${npc.name}说你的眼光总是刚刚好。`
+        : '这一小束花被好好收着，成了今天最开心的小事。';
+  if (milestoneText) milestoneText.textContent = `${npc.avatar} ${npc.name} 刚刚收下了你的花。\n${flavor}`;
+  giftMilestoneOverlay.hidden = false;
+  panel.hidden = true;
+  playTone('harvest');
+}
+
+function closeGiftMilestone() {
+  if (giftMilestoneOverlay) giftMilestoneOverlay.hidden = true;
 }
 
 function interact() {
@@ -1266,6 +1300,14 @@ if (soundButton) {
 // 点对话框任意处即可收起（手机上没有 Esc）。
 dialogue.addEventListener('click', () => { dialogue.hidden = true; });
 
+// 送花里程碑弹窗：按钮或点遮罩关闭。
+if (milestoneClose) milestoneClose.addEventListener('click', closeGiftMilestone);
+if (giftMilestoneOverlay) {
+  giftMilestoneOverlay.addEventListener('pointerdown', (event) => {
+    if (event.target === giftMilestoneOverlay) closeGiftMilestone();
+  });
+}
+
 // 钓鱼小游戏：点浮层任意处收杆。
 if (fishOverlay) {
   fishOverlay.addEventListener('pointerdown', (event) => {
@@ -1290,6 +1332,7 @@ window.addEventListener('keydown', (event) => {
     bagPanel.hidden = true;
     closeHelp();
     closeMap();
+    closeGiftMilestone();
     return;
   }
   // 矿洞打开时吞掉其余快捷键，避免后台小镇被交互。
