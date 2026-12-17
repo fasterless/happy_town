@@ -842,7 +842,7 @@ function openNeighbor(npc) {
   openPanel(`${npc.avatar} ${npc.name} ${heartStr}`, buttons);
 }
 
-// 送花里程碑弹窗：某位邻居累计收到的花到达阈值时弹一次（里程碑在 sim 里判定）。
+// 送花里程碑弹窗：累计送出的花到达阈值时弹一次（里程碑在 sim 里判定）。
 function showGiftMilestone(npc, milestone) {
   if (!giftMilestoneOverlay) return;
   if (milestoneTitle) milestoneTitle.textContent = `💐 累计送出 ${milestone} 朵花啦！`;
