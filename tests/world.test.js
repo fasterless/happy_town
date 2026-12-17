@@ -28,6 +28,7 @@ import {
   talkFriend,
   giftFlower,
   giftLeaderboard,
+  friendBondFull,
   friendHearts,
   claimDailyBonus,
   dailyRemaining,
@@ -1152,5 +1153,41 @@ describe('送花里程碑提醒', () => {
     expect(res.ok).toBe(false);
     expect(res.milestone).toBeUndefined();
     expect(state.stats.gifts || 0).toBe(0);
+  });
+});
+
+describe('好感满送花提示', () => {
+  const fresh = () => {
+    const state = createWorldState(NOW);
+    state.bag.flower_daisy = 2;
+    return state;
+  };
+
+  it('未满好感不提示已满，满了才提示；满时送花不扣花且文案说清花还在背包', () => {
+    const state = fresh();
+    expect(friendBondFull(state, 'npc_mayor')).toBe(false);
+    const full = { ...state, friends: { npc_mayor: { points: 100, day: '' } } };
+    expect(friendBondFull(full, 'npc_mayor')).toBe(true);
+
+    const res = giftFlower(full, 'npc_mayor', 'flower_daisy', NOW);
+    expect(res.ok).toBe(false);
+    expect(full.bag.flower_daisy).toBe(2);
+    expect(res.message).toContain('好感已经满啦');
+    expect(res.message).toContain('花还在背包里');
+  });
+
+  it('接近满好感时送花只补到 100，之后送花被拦下', () => {
+    let state = fresh();
+    state.friends = { npc_mayor: { points: 96, day: '' } };
+    const first = giftFlower(state, 'npc_mayor', 'flower_daisy', NOW);
+    expect(first.ok).toBe(true);
+    expect(first.gained).toBe(4);
+    expect(first.state.friends.npc_mayor.points).toBe(100);
+    expect(friendBondFull(first.state, 'npc_mayor')).toBe(true);
+
+    state = { ...first.state, bag: { ...first.state.bag, flower_daisy: 1 } };
+    const second = giftFlower(state, 'npc_mayor', 'flower_daisy', NOW + 24 * 60 * 60 * 1000);
+    expect(second.ok).toBe(false);
+    expect(second.state.bag.flower_daisy).toBe(1);
   });
 });

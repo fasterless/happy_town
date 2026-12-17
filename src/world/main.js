@@ -56,6 +56,7 @@ import {
   talkFriend,
   giftFlower,
   giftLeaderboard,
+  friendBondFull,
   friendHearts,
   dailyRemaining,
   allDailiesDone,
@@ -802,29 +803,37 @@ function openNeighbor(npc) {
     run: () => { panel.hidden = true; talkTo(npc); },
   }];
   const flowers = describeBag(state.world).filter((item) => item.key.startsWith('flower_'));
-  for (const item of flowers) {
-    const favorite = friendFlowerGifts[npc.id] === item.key;
-    const gain = favorite ? GIFT_FAVORITE_BOND : GIFT_BOND;
-    const gifted = rec.giftDay === day;
+  if (friendBondFull(state.world, npc.id)) {
+    // 好感已满：直接换成提示，不再摆送花按钮让人白点、误以为花被吞了。
     buttons.push({
-      label: `${item.icon} 送一朵${item.name}${favorite ? '（TA 最喜欢）' : ''} — 好感 +${gain}${gifted ? '（今天已送过）' : ''}`,
-      run: () => {
-        const res = giftFlower(state.world, npc.id, item.key, Date.now());
-        apply(res, 'coin');
-        if (res.ok && res.milestone) {
-          panel.hidden = true;
-          showGiftMilestone(npc, res.milestone);
-        } else {
-          openNeighbor(npc);
-        }
-      },
+      label: `💐 和${npc.name}的好感已经满啦，TA 暂时不收花了`,
+      run: () => { panel.hidden = true; say(`${npc.name}的好感已经满啦，花还在背包里，留着或去货摊卖掉吧`); },
     });
-  }
-  if (!flowers.length) {
-    buttons.push({
-      label: '🌸 背包里还没有花（去农田旁的花田采几朵吧）',
-      run: () => { panel.hidden = true; say('去农田旁的花田采些花，再送给邻居吧'); },
-    });
+  } else {
+    for (const item of flowers) {
+      const favorite = friendFlowerGifts[npc.id] === item.key;
+      const gain = favorite ? GIFT_FAVORITE_BOND : GIFT_BOND;
+      const gifted = rec.giftDay === day;
+      buttons.push({
+        label: `${item.icon} 送一朵${item.name}${favorite ? '（TA 最喜欢）' : ''} — 好感 +${gain}${gifted ? '（今天已送过）' : ''}`,
+        run: () => {
+          const res = giftFlower(state.world, npc.id, item.key, Date.now());
+          apply(res, 'coin');
+          if (res.ok && res.milestone) {
+            panel.hidden = true;
+            showGiftMilestone(npc, res.milestone);
+          } else {
+            openNeighbor(npc);
+          }
+        },
+      });
+    }
+    if (!flowers.length) {
+      buttons.push({
+        label: '🌸 背包里还没有花（去农田旁的花田采几朵吧）',
+        run: () => { panel.hidden = true; say('去农田旁的花田采些花，再送给邻居吧'); },
+      });
+    }
   }
   buttons.push({
     label: '💐 看看送花排行榜',

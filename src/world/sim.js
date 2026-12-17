@@ -999,6 +999,11 @@ export function describeBag(state) {
 
 const FRIEND_MAX = 100;
 
+/** 某位邻居的好感是否已满（UI 据此提前提示，避免玩家白送花）。 */
+export function friendBondFull(state, npcId) {
+  return (state.friends?.[npcId]?.points || 0) >= FRIEND_MAX;
+}
+
 /** 和邻居聊天：每位邻居每天首次聊天 +5 好感（封顶 100）。 */
 export function talkFriend(state, npcId, now) {
   const next = clone(state);
@@ -1029,7 +1034,9 @@ export function giftFlower(state, npcId, flowerKey, now) {
   if (!next.friends) next.friends = {};
   const rec = { ...(next.friends[npcId] || { points: 0, day: '' }) };
   const day = dayKey(now);
-  if (rec.points >= FRIEND_MAX) return fail(state, `${friend.name}和你的好感已经满啦`);
+  if (rec.points >= FRIEND_MAX) {
+    return fail(state, `${friend.name}和你的好感已经满啦，花还在背包里，留着或去货摊卖掉吧`);
+  }
   if (rec.giftDay === day) return fail(state, `${friend.name}今天已经收过你的花了，明天再送吧`);
   if (!take(next, flowerKey, 1)) return fail(state, `背包里没有${flower.name}`);
 
